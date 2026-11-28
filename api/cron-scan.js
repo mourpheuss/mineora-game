@@ -5,7 +5,7 @@ export const config = {
 export default async function handler(req, res) {
   try {
     // =========================================================================
-    // 0. TELEGRAM, FIREBASE & DOĞRUDAN XM GLOBAL MT5 PARAMETRELERİ (93-XM V3.2)
+    // 0. TELEGRAM, FIREBASE & DOĞRUDAN XM GLOBAL MT5 PARAMETRELERİ (93-XM V3.3)
     // =========================================================================
     const TG_BOT_TOKEN = "8682225307:AAHaa-hieKBBluU6uZ2_-OgSPxGR7OwMssE";
     const TG_CHANNEL_ID = "-1004404988937";
@@ -14,15 +14,15 @@ export default async function handler(req, res) {
 
     const MT5_SYMBOL = "GOLD";                  // XM GLOBAL MT5 SEMBOL ADI
     const LOT_SIZE = 0.30;                      // 0.30 LOT -> +$120 TP / -$300 SL
-    const TP_DOLLAR = 4.00;                     // HIZLI TAKE-PROFIT (+$4.00)
-    const SL_DOLLAR = 10.00;                    // STOP-LOSS (-$10.00)
+    const TP_DOLLAR = 4.00;                     // SABİT HIZLI TAKE-PROFIT (+$4.00)
+    const SL_DOLLAR = 10.00;                    // SABİT STOP-LOSS (-$10.00)
     const MAX_ALLOWED_SPREAD = 0.80;            // MAKS. İZİN VERİLEN CANLI XM SPREAD ($0.80)
-    const MIN_WICK_RATIO = 0.42;                // EN AZ %42 LİKİDİTE FİTİLİ (93 MATEMATİĞİ)
-    const MIN_BOX_RANGE = 1.60;                 // EN AZ $1.60 KUTU GENİŞLİĞİ (93 MATEMATİĞİ)
-    const MAX_ENTRY_CHASE = 1.25;               // AVLANAN SEVİYEDEN MAKS. $1.25 UZAKLIK (GEÇ GİRİŞ ENGELİ)
-    const MIN_EMA_SLOPE = 0.35;                 // 8 BARDA EN AZ $0.35 NET EMA 60 EĞİMİ (YATAY KİLİT)
-    const MIN_EMA_BUFFER = 1.20;                // FİYAT İLE EMA 60 ARASI EN AZ $1.20 TEMİZ MESAFE
-    const SIGNAL_COOLDOWN_MS = 5 * 60 * 1000;   // SİNYALLER ARASI 5 DK SOĞUMA SÜRESİ
+    const MIN_WICK_RATIO = 0.35;                // EN AZ %35 LİKİDİTE FİTİLİ (4-5 SİNYAL DENGESİ)
+    const MIN_BOX_RANGE = 1.40;                 // EN AZ $1.40 KUTU GENİŞLİĞİ
+    const MAX_ENTRY_CHASE = 3.50;               // AVLANAN SEVİYEDEN MAKS. $3.50 UZAKLIK
+    const MIN_EMA_SLOPE = 0.15;                 // 8 BARDA EN AZ $0.15 NET EMA 60 EĞİMİ (YATAY KİLİT)
+    const MIN_EMA_BUFFER = 0.40;                // FİYAT İLE EMA 60 ARASI EN AZ $0.40 TEMİZ MESAFE
+    const SIGNAL_COOLDOWN_MS = 3 * 60 * 1000;   // SİNYALLER ARASI 3 DK SOĞUMA SÜRESİ
     const MAX_FEED_STALE_MS = 35 * 1000;        // XM VERİSİ 35 SN'DEN ESKİYSE BEKLE
     const startTime = Date.now();
 
@@ -343,20 +343,20 @@ export default async function handler(req, res) {
           status: "TRACKING_XM_MT5_POSITION",
           bid: goldData.bid,
           ask: goldData.ask,
-          mode: "24H_XM_FAST_SCALP_93_V3_2",
+          mode: "24H_XM_FAST_SCALP_93_V3_3",
           message: `XM Global MT5 açık pozisyonu +$${TP_DOLLAR.toFixed(2)} TP / -$${SL_DOLLAR.toFixed(2)} SL için canlı izleniyor.`
         });
       }
     }
 
     // =========================================================================
-    // MODÜL 2: 93 MATEMATİĞİ (13M LİKİDİTE SÜPÜRME + NET EMA 60 EĞİM + YAPIŞMA KALKANI)
+    // MODÜL 2: 93 MATEMATİĞİ (13M LİKİDİTE SÜPÜRME + DENGELİ EMA 60 FİLTRESİ)
     // =========================================================================
     if (isFridayCloseLock) {
       return res.status(200).json({
         status: "FRIDAY_CLOSE_LOCK",
         livePrice: goldData.currentPrice,
-        mode: "24H_XM_FAST_SCALP_93_V3_2",
+        mode: "24H_XM_FAST_SCALP_93_V3_3",
         message: "Cuma 22:30 sonrası hafta sonu gap koruması nedeniyle yeni işlem açılmıyor."
       });
     }
@@ -365,8 +365,8 @@ export default async function handler(req, res) {
       return res.status(200).json({
         status: "COOLDOWN",
         livePrice: goldData.currentPrice,
-        mode: "24H_XM_FAST_SCALP_93_V3_2",
-        message: "Son sinyal sonrası 5 dakikalık soğuma süresi bekleniyor."
+        mode: "24H_XM_FAST_SCALP_93_V3_3",
+        message: "Son sinyal sonrası 3 dakikalık soğuma süresi bekleniyor."
       });
     }
 
@@ -375,7 +375,7 @@ export default async function handler(req, res) {
         status: "HIGH_SPREAD_FILTERED",
         spread: goldData.spread,
         maxAllowed: MAX_ALLOWED_SPREAD,
-        mode: "24H_XM_FAST_SCALP_93_V3_2"
+        mode: "24H_XM_FAST_SCALP_93_V3_3"
       });
     }
 
@@ -401,13 +401,13 @@ export default async function handler(req, res) {
         ema60: parseFloat(ema60.toFixed(2)),
         emaSlope,
         boxRange: boxRange.toFixed(2),
-        mode: "24H_XM_FAST_SCALP_93_V3_2"
+        mode: "24H_XM_FAST_SCALP_93_V3_3"
       });
     }
 
     const candleSpan = sweepCandle.high - sweepCandle.low;
     if (candleSpan <= 0) {
-      return res.status(200).json({ status: "FLAT_CANDLE", mode: "24H_XM_FAST_SCALP_93_V3_2" });
+      return res.status(200).json({ status: "FLAT_CANDLE", mode: "24H_XM_FAST_SCALP_93_V3_3" });
     }
 
     const lowerWick = Math.min(sweepCandle.open, sweepCandle.close) - sweepCandle.low;
@@ -415,7 +415,7 @@ export default async function handler(req, res) {
 
     let newSignal = null;
 
-    // BUY TETİĞİ — NET YUKARI EĞİM (>= +$0.35) + EMA 60 TEMİZ MESAFE (>= $1.20) + FİTİL SÜPÜRME
+    // BUY TETİĞİ — DENGELİ YUKARI EĞİM (>= +$0.15) + EMA 60 MESAFE (>= $0.40) + FİTİL SÜPÜRME
     const isBuyTrend =
       (goldData.bid >= ema60 + MIN_EMA_BUFFER) &&
       (sweepCandle.close > ema60) &&
@@ -458,7 +458,7 @@ export default async function handler(req, res) {
       };
     }
 
-    // SELL TETİĞİ — NET AŞAĞI EĞİM (<= -$0.35) + EMA 60 TEMİZ MESAFE (>= $1.20) + FİTİL SÜPÜRME
+    // SELL TETİĞİ — DENGELİ AŞAĞI EĞİM (<= -$0.15) + EMA 60 MESAFE (>= $0.40) + FİTİL SÜPÜRME
     const isSellTrend =
       (goldData.ask <= ema60 - MIN_EMA_BUFFER) &&
       (sweepCandle.close < ema60) &&
@@ -513,7 +513,7 @@ export default async function handler(req, res) {
         activeTrend: emaSlope >= MIN_EMA_SLOPE ? "BUY_READY" : (emaSlope <= -MIN_EMA_SLOPE ? "SELL_READY" : "FLAT_LOCKED"),
         microHigh,
         microLow,
-        mode: "24H_XM_FAST_SCALP_93_V3_2"
+        mode: "24H_XM_FAST_SCALP_93_V3_3"
       });
     }
 
@@ -536,7 +536,7 @@ export default async function handler(req, res) {
     const isBuy = newSignal.direction === "BUY";
 
     const entryMsg =
-      `🏆 <b>XAUUSD (GOLD) | DOĞRUDAN XM HIZLI SCALP (V3.2)</b>\n` +
+      `🏆 <b>XAUUSD (GOLD) | DOĞRUDAN XM HIZLI SCALP (V3.3)</b>\n` +
       `━━━━━━━━━━━━━━━━━━━━\n` +
       `🧭 <b>İşlem Yönü:</b> ${isBuy ? '🟢 BUY (LONG)' : '🔴 SELL (SHORT)'}\n` +
       `🧱 <b>Avlanan Seviye:</b> <code>$${newSignal.level.toFixed(2)}</code> (İğne: $${newSignal.wick.toFixed(2)} | %${newSignal.wickPct} Fitil)\n` +
@@ -553,7 +553,7 @@ export default async function handler(req, res) {
 
     return res.status(200).json({
       success: true,
-      mode: "24H_XM_FAST_SCALP_93_V3_2",
+      mode: "24H_XM_FAST_SCALP_93_V3_3",
       signal: newSignal
     });
 
@@ -561,3 +561,6 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: error.message });
   }
 }
+```[cite: 20]
+
+Bunu Vercel'e deploy edip VPS tarafındaki `mt5_bridge.py` ile çalıştırdığında sinyallerin akışını birlikte izleyebiliriz[cite: 19, 20]. Deploy ettikten sonra ilk sinyaller gelmeye başlayınca loglardan nasıl gittiğini bakalım mı?
