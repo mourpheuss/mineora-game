@@ -13,7 +13,7 @@ export default async function handler(req, res) {
     const FIREBASE_BASE_URL = "https://mineora-web-default-rtdb.firebaseio.com";
 
     const MT5_SYMBOL = "GOLD";                  // XM GLOBAL MT5 SEMBOL ADI
-    const LOT_SIZE = 0.25;                      // KASA KORUMALI LOT (0.25 LOT -> +$60 TP / -$250 SL)
+    const LOT_SIZE = 0.30;                      // 0.30 LOT -> +$120 TP / -$300 SL
     const TP_DOLLAR = 4.00;                     // HIZLI TAKE-PROFIT (+$4.00)
     const SL_DOLLAR = 10.00;                    // STOP-LOSS (-$10.00)
     const MAX_ALLOWED_SPREAD = 0.80;            // MAKS. İZİN VERİLEN CANLI XM SPREAD ($0.80)
