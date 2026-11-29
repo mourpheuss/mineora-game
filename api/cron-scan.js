@@ -5,7 +5,7 @@ export const config = {
 export default async function handler(req, res) {
   try {
     // =========================================================================
-    // 0. TELEGRAM, FIREBASE & DOĞRUDAN XM GLOBAL MT5 PARAMETRELERİ (93-XM V4.0)
+    // 0. TELEGRAM, FIREBASE & DOĞRUDAN XM GLOBAL MT5 PARAMETRELERİ (93-XM V4.1)
     // =========================================================================
     const TG_BOT_TOKEN = "8682225307:AAHaa-hieKBBluU6uZ2_-OgSPxGR7OwMssE";
     const TG_CHANNEL_ID = "-1004404988937";
@@ -27,7 +27,7 @@ export default async function handler(req, res) {
     const MIN_REJECTION_CLOSE_BUF = 0.15;         // MUM KAPANIŞI KUTU İÇİNE EN AZ $0.15 DÖNMELİ
     const MIN_BOX_RANGE_MAIN = 1.60;              // 15 DK HAVUZ MİN. KUTU GENİŞLİĞİ ($1.60)
     const MIN_BOX_RANGE_MICRO = 1.35;             // 8 DK HAVUZ MİN. KUTU GENİŞLİĞİ ($1.35)
-    const MIN_PROJECTED_MOVE = 5.00;              // SIKIŞIK KUTU KALKANI (HAM MENZİL >= $5.00)
+    const MIN_PROJECTED_MOVE = 2.00;              // SIKIŞIK KUTU KALKANI (HAM MENZİL >= $2.00 - 15M/8M UYUMLU)
     const MAX_SLIP_FROM_CLOSE = 1.50;             // SÜPÜRME MUMU KAPANIŞINDAN MAKS. $1.50 SAPMA
     const MAX_TOTAL_SWEEP_DIST = 6.20;            // AVLANAN SEVİYEDEN MAKS. $6.20 TOPLAM MESAFE
 
@@ -363,20 +363,20 @@ export default async function handler(req, res) {
           status: "TRACKING_XM_MT5_POSITION",
           bid: goldData.bid,
           ask: goldData.ask,
-          mode: "24H_XM_ELITE_SHIELD_V4_0",
+          mode: "24H_XM_ELITE_SHIELD_V4_1",
           message: `XM Global MT5 açık pozisyonu +$${TP_DOLLAR.toFixed(2)} TP / -$${SL_DOLLAR.toFixed(2)} SL için canlı izleniyor.`
         });
       }
     }
 
     // =========================================================================
-    // MODÜL 2: V4.0 ELITE SHIELD (ÇİFT HAVUZ + ONAYLI MUM + EMA 60/200 KALKANI)
+    // MODÜL 2: V4.1 ELITE SHIELD (ÇİFT HAVUZ + ONAYLI MUM + EMA 60/200 KALKANI)
     // =========================================================================
     if (isFridayCloseLock) {
       return res.status(200).json({
         status: "FRIDAY_CLOSE_LOCK",
         livePrice: goldData.currentPrice,
-        mode: "24H_XM_ELITE_SHIELD_V4_0",
+        mode: "24H_XM_ELITE_SHIELD_V4_1",
         message: "Cuma 22:30 sonrası hafta sonu gap koruması nedeniyle yeni işlem açılmıyor."
       });
     }
@@ -395,7 +395,7 @@ export default async function handler(req, res) {
       return res.status(200).json({
         status: "DOUBLE_SL_PROTECTION_COOLDOWN",
         livePrice: goldData.currentPrice,
-        mode: "24H_XM_ELITE_SHIELD_V4_0",
+        mode: "24H_XM_ELITE_SHIELD_V4_1",
         message: "Üst üste 2 SL sonrası piyasa testeresini atlatmak için 45 dk koruma molası aktif."
       });
     }
@@ -404,7 +404,7 @@ export default async function handler(req, res) {
       return res.status(200).json({
         status: "COOLDOWN",
         livePrice: goldData.currentPrice,
-        mode: "24H_XM_ELITE_SHIELD_V4_0",
+        mode: "24H_XM_ELITE_SHIELD_V4_1",
         message: "Son sinyal sonrası 4 dakikalık soğuma süresi bekleniyor."
       });
     }
@@ -414,7 +414,7 @@ export default async function handler(req, res) {
         status: "HIGH_SPREAD_FILTERED",
         spread: goldData.spread,
         maxAllowed: MAX_ALLOWED_SPREAD,
-        mode: "24H_XM_ELITE_SHIELD_V4_0"
+        mode: "24H_XM_ELITE_SHIELD_V4_1"
       });
     }
 
@@ -430,7 +430,7 @@ export default async function handler(req, res) {
     const candleSpan = sweepCandle.high - sweepCandle.low;
 
     if (candleSpan <= 0) {
-      return res.status(200).json({ status: "FLAT_CANDLE", mode: "24H_XM_ELITE_SHIELD_V4_0" });
+      return res.status(200).json({ status: "FLAT_CANDLE", mode: "24H_XM_ELITE_SHIELD_V4_1" });
     }
 
     const lowerWick = Math.min(sweepCandle.open, sweepCandle.close) - sweepCandle.low;
@@ -546,7 +546,7 @@ export default async function handler(req, res) {
         // Yeni mum açılışının yukarı sert kırılmamış olması ve satıcı teyidi
         const isLiveBarHoldingSell =
           (currentCandle.high <= sweepCandle.high - (upperWick * 0.50)) &&
-          (goldData.ask <= currentCandle.open) &&
+          (goldData.bid <= currentCandle.open) &&
           (goldData.bid <= sweepCandle.close);
 
         const isSellSweep =
@@ -606,7 +606,7 @@ export default async function handler(req, res) {
         activeTrend: isBuyTrend ? "BUY_READY" : (isSellTrend ? "SELL_READY" : "SHIELD_LOCKED"),
         microHigh,
         microLow,
-        mode: "24H_XM_ELITE_SHIELD_V4_0"
+        mode: "24H_XM_ELITE_SHIELD_V4_1"
       });
     }
 
@@ -629,7 +629,7 @@ export default async function handler(req, res) {
     const isBuy = newSignal.direction === "BUY";
 
     const entryMsg =
-      `🏆 <b>XAUUSD (GOLD) | XM ELITE SHIELD (V4.0)</b>\n` +
+      `🏆 <b>XAUUSD (GOLD) | XM ELITE SHIELD (V4.1)</b>\n` +
       `━━━━━━━━━━━━━━━━━━━━\n` +
       `🧭 <b>İşlem Yönü:</b> ${isBuy ? '🟢 BUY (LONG)' : '🔴 SELL (SHORT)'} (${newSignal.setupType})\n` +
       `🧱 <b>Avlanan Seviye:</b> <code>$${newSignal.level.toFixed(2)}</code> (İğne: $${newSignal.wick.toFixed(2)} | %${newSignal.wickPct} Fitil)\n` +
@@ -646,7 +646,7 @@ export default async function handler(req, res) {
 
     return res.status(200).json({
       success: true,
-      mode: "24H_XM_ELITE_SHIELD_V4_0",
+      mode: "24H_XM_ELITE_SHIELD_V4_1",
       signal: newSignal
     });
 
