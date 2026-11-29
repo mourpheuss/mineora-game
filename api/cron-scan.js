@@ -5,7 +5,7 @@ export const config = {
 export default async function handler(req, res) {
   try {
     // =========================================================================
-    // 0. TELEGRAM, FIREBASE & DOĞRUDAN XM GLOBAL MT5 PARAMETRELERİ (93-XM V3.4)
+    // 0. TELEGRAM, FIREBASE & DOĞRUDAN XM GLOBAL MT5 PARAMETRELERİ (93-XM V4.0)
     // =========================================================================
     const TG_BOT_TOKEN = "8682225307:AAHaa-hieKBBluU6uZ2_-OgSPxGR7OwMssE";
     const TG_CHANNEL_ID = "-1004404988937";
@@ -13,30 +13,31 @@ export default async function handler(req, res) {
     const FIREBASE_BASE_URL = "https://mineora-web-default-rtdb.firebaseio.com";
 
     const MT5_SYMBOL = "GOLD";                    // XM GLOBAL MT5 SEMBOL ADI
-    const LOT_SIZE = 0.30;                        // 0.30 LOT -> +$120 TP / -$300 SL
-    const TP_DOLLAR = 4.00;                       // SABİT HIZLI TAKE-PROFIT (+$4.00)
+    const LOT_SIZE = 0.30;                        // 0.30 LOT -> +$150 TP / -$300 SL
+    const TP_DOLLAR = 5.00;                       // OPTİMAL HIZLI TAKE-PROFIT (+$5.00)
     const SL_DOLLAR = 10.00;                      // SABİT STOP-LOSS (-$10.00)
     const MAX_ALLOWED_SPREAD = 0.80;              // MAKS. İZİN VERİLEN CANLI XM SPREAD ($0.80)
 
-    // AKTİF SEANS (07:30 - 23:59 TR) ANA FİLTRELERİ (5+ SAĞLAM SİNYAL + STOP KALKANI)
-    const MIN_EMA_BUFFER = 1.65;                  // EMA 60 YAPIŞMA KALKANI (EN AZ $1.65 TEMİZ MESAFE)
-    const MIN_EMA_SLOPE = 0.18;                   // 8 BARDA EN AZ $0.18 NET EMA 60 EĞİMİ
-    const MIN_WICK_RATIO_MAIN = 0.38;             // 15 DK ANA HAVUZ İÇİN EN AZ %38 FİTİL
-    const MIN_WICK_RATIO_MICRO = 0.45;            // 8 DK TREND DEVAM HAVUZU İÇİN EN AZ %45 FİTİL
+    // GÜNDÜZ & AKTİF SEANS (07:30 - 23:59 TR) ANA FİLTRELERİ (5+ SİNYAL & STOP KALKANI)
+    const MIN_EMA_BUFFER = 1.45;                  // EMA 60 YAPIŞMA KALKANI (EN AZ $1.45 TEMİZ MESAFE)
+    const MIN_EMA_SLOPE = 0.16;                   // 8 BARDA EN AZ $0.16 NET EMA 60 EĞİMİ
+    const MIN_WICK_RATIO_MAIN = 0.40;             // 15 DK ANA HAVUZ EN AZ %40 LİKİDİTE FİTİLİ
+    const MIN_WICK_RATIO_MICRO = 0.46;            // 8 DK TREND DEVAM HAVUZU EN AZ %46 FİTİL
     const MIN_WICK_PENETRATION = 0.28;            // KUTU DIŞINA EN AZ $0.28 NET İĞNE TAŞMASI
-    const MIN_BOX_RANGE_MAIN = 1.50;              // 15 DK HAVUZ MİN. KUTU GENİŞLİĞİ ($1.50)
-    const MIN_BOX_RANGE_MICRO = 1.30;             // 8 DK HAVUZ MİN. KUTU GENİŞLİĞİ ($1.30)
-    const MIN_PROJECTED_MOVE = 4.80;              // SIKIŞIK TEPE/DİP KALKANI (TAHMİNİ MENZİL >= $4.80)
-    const MAX_SLIP_FROM_CLOSE = 1.75;             // SÜPÜRME MUMU KAPANIŞINDAN MAKS. $1.75 SAPMA
+    const MIN_REJECTION_CLOSE_BUF = 0.15;         // MUM KAPANIŞI KUTU İÇİNE EN AZ $0.15 DÖNMELİ
+    const MIN_BOX_RANGE_MAIN = 1.60;              // 15 DK HAVUZ MİN. KUTU GENİŞLİĞİ ($1.60)
+    const MIN_BOX_RANGE_MICRO = 1.35;             // 8 DK HAVUZ MİN. KUTU GENİŞLİĞİ ($1.35)
+    const MIN_PROJECTED_MOVE = 5.00;              // SIKIŞIK KUTU KALKANI (HAM MENZİL >= $5.00)
+    const MAX_SLIP_FROM_CLOSE = 1.50;             // SÜPÜRME MUMU KAPANIŞINDAN MAKS. $1.50 SAPMA
     const MAX_TOTAL_SWEEP_DIST = 6.20;            // AVLANAN SEVİYEDEN MAKS. $6.20 TOPLAM MESAFE
 
-    // GECE SIĞ ASYA KALKANI (00:00 - 07:30 TR ARASI 04:02 STOP TUZAĞI KORUMASI)
-    const NIGHT_EMA_BUFFER = 2.60;                // GECE SADECE ÇOK NET KOPUŞLARDA İZİN VER ($2.60 MESAFE)
-    const NIGHT_EMA_SLOPE = 0.35;                 // GECE EN AZ $0.35 GÜÇLÜ EĞİM ŞARTI
-    const NIGHT_MIN_WICK_RATIO = 0.55;            // GECE EN AZ %55 KURUMSAL FİTİL ŞARTI
+    // GECE SEANSI (00:00 - 07:30 TR) SEÇİCİ KALKAN (02:25 TP'Yİ ALIR, 04:02 STOPLARINI KESER)
+    const NIGHT_EMA_BUFFER = 2.10;                // GECE EN AZ $2.10 EMA 60 MESAFESİ
+    const NIGHT_EMA_SLOPE = 0.25;                 // GECE EN AZ $0.25 NET EĞİM
+    const NIGHT_MIN_WICK_RATIO = 0.48;            // GECE EN AZ %48 GÜÇLÜ FİTİL
 
-    const SIGNAL_COOLDOWN_MS = 3 * 60 * 1000;     // NORMAL SİNYALLER ARASI 3 DK SOĞUMA
-    const DOUBLE_SL_COOLDOWN_MS = 45 * 60 * 1000; // ÜST ÜSTE 2 SL SONRASI 45 DK TESTERE KORUMA KİLİDİ
+    const SIGNAL_COOLDOWN_MS = 4 * 60 * 1000;     // SİNYALLER ARASI 4 DK SOĞUMA SÜRESİ
+    const DOUBLE_SL_COOLDOWN_MS = 45 * 60 * 1000; // ÜST ÜSTE 2 SL SONRASI 45 DK TESTERE KİLİDİ
     const MAX_FEED_STALE_MS = 35 * 1000;          // XM VERİSİ 35 SN'DEN ESKİYSE BEKLE
     const startTime = Date.now();
 
@@ -63,21 +64,17 @@ export default async function handler(req, res) {
       return ema;
     }
 
-    function predictExpectedMove(boxRange, wickPct, isNySession) {
-      const baseMove = boxRange * 0.75;
-      const wickMult = wickPct >= 65 ? 1.25 : 1.05;
-      const trendMult = 1.35;
-      const sessionMult = isNySession ? 1.30 : 1.00;
-      const expected = baseMove * wickMult * trendMult * sessionMult;
-      return parseFloat(Math.max(TP_DOLLAR, expected).toFixed(2));
-    }
-
     function calculateRawExpectedMove(boxRange, wickPct, isNySession) {
       const baseMove = boxRange * 0.75;
       const wickMult = wickPct >= 65 ? 1.25 : 1.05;
       const trendMult = 1.35;
       const sessionMult = isNySession ? 1.30 : 1.00;
       return parseFloat((baseMove * wickMult * trendMult * sessionMult).toFixed(2));
+    }
+
+    function predictExpectedMove(boxRange, wickPct, isNySession) {
+      const raw = calculateRawExpectedMove(boxRange, wickPct, isNySession);
+      return parseFloat(Math.max(TP_DOLLAR, raw).toFixed(2));
     }
 
     function getTurkeyDateObj(ts = Date.now()) {
@@ -172,8 +169,8 @@ export default async function handler(req, res) {
       return res.status(200).json({ status: "WEEKEND_CLOSED", message: "Hafta sonu altın piyasası kapalı." });
     }
 
-    const isNySession = hourDec >= 15.5 && hourDec <= 20.5;
-    const isAsianThinSession = hourDec < 7.5;
+    const isNySession = hourDec >= 15.0 && hourDec <= 21.0;
+    const isNightSession = hourDec < 7.5;
     const isFridayCloseLock = (dayOfWeek === 5 && hourDec >= 22.5);
 
     // =========================================================================
@@ -184,7 +181,7 @@ export default async function handler(req, res) {
         const feedRes = await fetch(`${FIREBASE_BASE_URL}/mt5_live_feed.json`);
         const feed = await feedRes.json();
 
-        if (!feed || !Array.isArray(feed.candles) || feed.candles.length < 75) {
+        if (!feed || !Array.isArray(feed.candles) || feed.candles.length < 205) {
           return null;
         }
 
@@ -299,7 +296,7 @@ export default async function handler(req, res) {
             `💵 <b>XM Giriş Fiyatı:</b> <code>$${entryRef.toFixed(2)}</code>\n` +
             `🏁 <b>XM TP Kapanış:</b> <code>$${finalExitPrice.toFixed(2)}</code>\n` +
             `💰 <b>Kazanç:</b> <b>+$${Math.abs(realizedMove).toFixed(2)} Ons</b> (${usedLot.toFixed(2)} Lot: <b>+$${estNetUsd}</b>)\n` +
-            `✅ <i>XM Global MT5 üzerinde hızlı hedef tamamlandı!</i>`;
+            `✅ <i>XM Global MT5 üzerinde hedef başarıyla tamamlandı!</i>`;
 
           await sendTelegramAlert(tpMsg);
 
@@ -366,25 +363,25 @@ export default async function handler(req, res) {
           status: "TRACKING_XM_MT5_POSITION",
           bid: goldData.bid,
           ask: goldData.ask,
-          mode: "24H_XM_PRO_SHIELD_V3_4",
+          mode: "24H_XM_ELITE_SHIELD_V4_0",
           message: `XM Global MT5 açık pozisyonu +$${TP_DOLLAR.toFixed(2)} TP / -$${SL_DOLLAR.toFixed(2)} SL için canlı izleniyor.`
         });
       }
     }
 
     // =========================================================================
-    // MODÜL 2: V3.4 PRO SHIELD (ÇİFT HAVUZ TARAMA + STOP KORUMA KALKANLARI)
+    // MODÜL 2: V4.0 ELITE SHIELD (ÇİFT HAVUZ + ONAYLI MUM + EMA 60/200 KALKANI)
     // =========================================================================
     if (isFridayCloseLock) {
       return res.status(200).json({
         status: "FRIDAY_CLOSE_LOCK",
         livePrice: goldData.currentPrice,
-        mode: "24H_XM_PRO_SHIELD_V3_4",
+        mode: "24H_XM_ELITE_SHIELD_V4_0",
         message: "Cuma 22:30 sonrası hafta sonu gap koruması nedeniyle yeni işlem açılmıyor."
       });
     }
 
-    // ARDIŞIK 2 STOP SONRASI 45 DK TESTERE SOĞUMA KALKANI
+    // ÜST ÜSTE 2 SL SONRASI 45 DK TESTERE SOĞUMA KALKANI
     const closedSorted = Object.values(goldSignals)
       .filter(s => s && (s.status === 'TP_HIT' || s.status === 'SL_HIT') && s.closedAt)
       .sort((a, b) => b.closedAt - a.closedAt);
@@ -398,7 +395,7 @@ export default async function handler(req, res) {
       return res.status(200).json({
         status: "DOUBLE_SL_PROTECTION_COOLDOWN",
         livePrice: goldData.currentPrice,
-        mode: "24H_XM_PRO_SHIELD_V3_4",
+        mode: "24H_XM_ELITE_SHIELD_V4_0",
         message: "Üst üste 2 SL sonrası piyasa testeresini atlatmak için 45 dk koruma molası aktif."
       });
     }
@@ -407,8 +404,8 @@ export default async function handler(req, res) {
       return res.status(200).json({
         status: "COOLDOWN",
         livePrice: goldData.currentPrice,
-        mode: "24H_XM_PRO_SHIELD_V3_4",
-        message: "Son sinyal sonrası 3 dakikalık soğuma süresi bekleniyor."
+        mode: "24H_XM_ELITE_SHIELD_V4_0",
+        message: "Son sinyal sonrası 4 dakikalık soğuma süresi bekleniyor."
       });
     }
 
@@ -417,7 +414,7 @@ export default async function handler(req, res) {
         status: "HIGH_SPREAD_FILTERED",
         spread: goldData.spread,
         maxAllowed: MAX_ALLOWED_SPREAD,
-        mode: "24H_XM_PRO_SHIELD_V3_4"
+        mode: "24H_XM_ELITE_SHIELD_V4_0"
       });
     }
 
@@ -425,6 +422,7 @@ export default async function handler(req, res) {
     const closedCandles = candles.slice(0, candles.length - 1);
     const ema60 = calculateEMA(closedCandles, 60);
     const ema60Prev = calculateEMA(closedCandles.slice(0, closedCandles.length - 8), 60);
+    const ema200 = calculateEMA(closedCandles, 200);
     const emaSlope = parseFloat((ema60 - ema60Prev).toFixed(2));
 
     const sweepCandle = candles[candles.length - 2];
@@ -432,7 +430,7 @@ export default async function handler(req, res) {
     const candleSpan = sweepCandle.high - sweepCandle.low;
 
     if (candleSpan <= 0) {
-      return res.status(200).json({ status: "FLAT_CANDLE", mode: "24H_XM_PRO_SHIELD_V3_4" });
+      return res.status(200).json({ status: "FLAT_CANDLE", mode: "24H_XM_ELITE_SHIELD_V4_0" });
     }
 
     const lowerWick = Math.min(sweepCandle.open, sweepCandle.close) - sweepCandle.low;
@@ -440,35 +438,42 @@ export default async function handler(req, res) {
     const lowerWickRatio = lowerWick / candleSpan;
     const upperWickRatio = upperWick / candleSpan;
 
-    const reqEmaBuffer = isAsianThinSession ? NIGHT_EMA_BUFFER : MIN_EMA_BUFFER;
-    const reqEmaSlope = isAsianThinSession ? NIGHT_EMA_SLOPE : MIN_EMA_SLOPE;
+    const reqEmaBuffer = isNightSession ? NIGHT_EMA_BUFFER : MIN_EMA_BUFFER;
+    const reqEmaSlope = isNightSession ? NIGHT_EMA_SLOPE : MIN_EMA_SLOPE;
+
+    // EMA 60 & EMA 200 DÜĞÜMLENME / TERS DUVAR KORUMASI
+    const isMacroTangled = Math.abs(ema60 - ema200) < 0.80;
+
+    const isBuyTrend =
+      !isMacroTangled &&
+      (goldData.bid >= ema60 + reqEmaBuffer) &&
+      (sweepCandle.close >= ema60 + 0.60) &&
+      (emaSlope >= reqEmaSlope) &&
+      (ema60 >= ema200 - 1.50);
+
+    const isSellTrend =
+      !isMacroTangled &&
+      (goldData.ask <= ema60 - reqEmaBuffer) &&
+      (sweepCandle.close <= ema60 - 0.60) &&
+      (emaSlope <= -reqEmaSlope) &&
+      (ema60 <= ema200 + 1.50);
 
     const pools = [
       {
         tag: "15M_MAIN",
         slice: candles.slice(candles.length - 17, candles.length - 2),
         minBox: MIN_BOX_RANGE_MAIN,
-        minWick: isAsianThinSession ? NIGHT_MIN_WICK_RATIO : MIN_WICK_RATIO_MAIN
+        minWick: isNightSession ? NIGHT_MIN_WICK_RATIO : MIN_WICK_RATIO_MAIN
       },
       {
         tag: "8M_CONT",
         slice: candles.slice(candles.length - 10, candles.length - 2),
         minBox: MIN_BOX_RANGE_MICRO,
-        minWick: isAsianThinSession ? NIGHT_MIN_WICK_RATIO : MIN_WICK_RATIO_MICRO
+        minWick: isNightSession ? NIGHT_MIN_WICK_RATIO : MIN_WICK_RATIO_MICRO
       }
     ];
 
     let newSignal = null;
-
-    const isBuyTrend =
-      (goldData.bid >= ema60 + reqEmaBuffer) &&
-      (sweepCandle.close >= ema60 + 0.50) &&
-      (emaSlope >= reqEmaSlope);
-
-    const isSellTrend =
-      (goldData.ask <= ema60 - reqEmaBuffer) &&
-      (sweepCandle.close <= ema60 - 0.50) &&
-      (emaSlope <= -reqEmaSlope);
 
     for (const p of pools) {
       if (newSignal) break;
@@ -478,19 +483,25 @@ export default async function handler(req, res) {
 
       if (boxRange < p.minBox) continue;
 
-      // 1) BUY KONTROLÜ
+      // 1) BUY TETİĞİ — GÜÇLÜ ALT FİTİL REDDİ + SAHTE TİK KORUMASI
       if (isBuyTrend) {
         const buySlipFromClose = goldData.ask - sweepCandle.close;
         const buyTotalDist = goldData.ask - microLow;
         const wickPct = Math.round(lowerWickRatio * 100);
         const rawExpected = calculateRawExpectedMove(boxRange, wickPct, isNySession);
 
+        // Yeni mum açılışının aşağı sert kırılmamış olması ve alıcı teyidi
+        const isLiveBarHoldingBuy =
+          (currentCandle.low >= sweepCandle.low + (lowerWick * 0.50)) &&
+          (goldData.bid >= currentCandle.open) &&
+          (goldData.bid >= sweepCandle.close);
+
         const isBuySweep =
           (sweepCandle.low <= microLow - MIN_WICK_PENETRATION) &&
-          (sweepCandle.close > microLow) &&
+          (sweepCandle.close >= microLow + MIN_REJECTION_CLOSE_BUF) &&
           (lowerWickRatio >= p.minWick) &&
-          (currentCandle.close >= sweepCandle.close - 0.15) &&
-          (buySlipFromClose >= -0.30 && buySlipFromClose <= MAX_SLIP_FROM_CLOSE) &&
+          isLiveBarHoldingBuy &&
+          (buySlipFromClose >= 0 && buySlipFromClose <= MAX_SLIP_FROM_CLOSE) &&
           (buyTotalDist > 0 && buyTotalDist <= MAX_TOTAL_SWEEP_DIST) &&
           (rawExpected >= MIN_PROJECTED_MOVE);
 
@@ -512,6 +523,7 @@ export default async function handler(req, res) {
             projectedTp: parseFloat((entry + projectedMove).toFixed(2)),
             isTrendAligned: true,
             ema60: parseFloat(ema60.toFixed(2)),
+            ema200: parseFloat(ema200.toFixed(2)),
             emaSlope,
             level: parseFloat(microLow.toFixed(2)),
             wick: parseFloat(sweepCandle.low.toFixed(2)),
@@ -524,19 +536,25 @@ export default async function handler(req, res) {
         }
       }
 
-      // 2) SELL KONTROLÜ
+      // 2) SELL TETİĞİ — GÜÇLÜ ÜST FİTİL REDDİ + SAHTE TİK KORUMASI
       if (isSellTrend) {
         const sellSlipFromClose = sweepCandle.close - goldData.bid;
         const sellTotalDist = microHigh - goldData.bid;
         const wickPct = Math.round(upperWickRatio * 100);
         const rawExpected = calculateRawExpectedMove(boxRange, wickPct, isNySession);
 
+        // Yeni mum açılışının yukarı sert kırılmamış olması ve satıcı teyidi
+        const isLiveBarHoldingSell =
+          (currentCandle.high <= sweepCandle.high - (upperWick * 0.50)) &&
+          (goldData.ask <= currentCandle.open) &&
+          (goldData.bid <= sweepCandle.close);
+
         const isSellSweep =
           (sweepCandle.high >= microHigh + MIN_WICK_PENETRATION) &&
-          (sweepCandle.close < microHigh) &&
+          (sweepCandle.close <= microHigh - MIN_REJECTION_CLOSE_BUF) &&
           (upperWickRatio >= p.minWick) &&
-          (currentCandle.close <= sweepCandle.close + 0.15) &&
-          (sellSlipFromClose >= -0.30 && sellSlipFromClose <= MAX_SLIP_FROM_CLOSE) &&
+          isLiveBarHoldingSell &&
+          (sellSlipFromClose >= 0 && sellSlipFromClose <= MAX_SLIP_FROM_CLOSE) &&
           (sellTotalDist > 0 && sellTotalDist <= MAX_TOTAL_SWEEP_DIST) &&
           (rawExpected >= MIN_PROJECTED_MOVE);
 
@@ -558,6 +576,7 @@ export default async function handler(req, res) {
             projectedTp: parseFloat((entry - projectedMove).toFixed(2)),
             isTrendAligned: true,
             ema60: parseFloat(ema60.toFixed(2)),
+            ema200: parseFloat(ema200.toFixed(2)),
             emaSlope,
             level: parseFloat(microHigh.toFixed(2)),
             wick: parseFloat(sweepCandle.high.toFixed(2)),
@@ -581,12 +600,13 @@ export default async function handler(req, res) {
         ask: goldData.ask,
         spread: goldData.spread,
         ema60: parseFloat(ema60.toFixed(2)),
+        ema200: parseFloat(ema200.toFixed(2)),
         emaSlope,
-        sessionMode: isAsianThinSession ? "NIGHT_STRICT_SHIELD" : "ACTIVE_PRO_SHIELD",
-        activeTrend: isBuyTrend ? "BUY_READY" : (isSellTrend ? "SELL_READY" : "EMA_SHIELD_LOCKED"),
+        sessionMode: isNightSession ? "NIGHT_SELECTIVE_SHIELD" : "ACTIVE_ELITE_SHIELD",
+        activeTrend: isBuyTrend ? "BUY_READY" : (isSellTrend ? "SELL_READY" : "SHIELD_LOCKED"),
         microHigh,
         microLow,
-        mode: "24H_XM_PRO_SHIELD_V3_4"
+        mode: "24H_XM_ELITE_SHIELD_V4_0"
       });
     }
 
@@ -609,14 +629,14 @@ export default async function handler(req, res) {
     const isBuy = newSignal.direction === "BUY";
 
     const entryMsg =
-      `🏆 <b>XAUUSD (GOLD) | XM PRO SHIELD (V3.4)</b>\n` +
+      `🏆 <b>XAUUSD (GOLD) | XM ELITE SHIELD (V4.0)</b>\n` +
       `━━━━━━━━━━━━━━━━━━━━\n` +
       `🧭 <b>İşlem Yönü:</b> ${isBuy ? '🟢 BUY (LONG)' : '🔴 SELL (SHORT)'} (${newSignal.setupType})\n` +
       `🧱 <b>Avlanan Seviye:</b> <code>$${newSignal.level.toFixed(2)}</code> (İğne: $${newSignal.wick.toFixed(2)} | %${newSignal.wickPct} Fitil)\n` +
-      `📊 <b>EMA 60 Durumu:</b> <code>$${newSignal.ema60.toFixed(2)}</code> (Eğim: ${newSignal.emaSlope >= 0 ? '+' : ''}$${newSignal.emaSlope.toFixed(2)})\n` +
+      `📊 <b>EMA 60 / 200:</b> <code>$${newSignal.ema60.toFixed(2)}</code> / <code>$${newSignal.ema200.toFixed(2)}</code> (Eğim: ${newSignal.emaSlope >= 0 ? '+' : ''}$${newSignal.emaSlope.toFixed(2)})\n` +
       `━━━━━━━━━━━━━━━━━━━━\n` +
       `💵 <b>XM Giriş Fiyatı:</b> <code>$${newSignal.entry.toFixed(2)}</code>\n` +
-      `🎯 <b>Hızlı TP (+$${TP_DOLLAR.toFixed(2)}):</b> <code>$${newSignal.tp.toFixed(2)}</code>\n` +
+      `🎯 <b>Hedef TP (+$${TP_DOLLAR.toFixed(2)}):</b> <code>$${newSignal.tp.toFixed(2)}</code>\n` +
       `🚀 <b>Tahmini Menzil (+$${newSignal.projectedMove.toFixed(2)}):</b> <code>$${newSignal.projectedTp.toFixed(2)}</code>\n` +
       `🛑 <b>Stop-Loss (-$${SL_DOLLAR.toFixed(2)}):</b> <code>$${newSignal.sl.toFixed(2)}</code>\n` +
       `━━━━━━━━━━━━━━━━━━━━\n` +
@@ -626,7 +646,7 @@ export default async function handler(req, res) {
 
     return res.status(200).json({
       success: true,
-      mode: "24H_XM_PRO_SHIELD_V3_4",
+      mode: "24H_XM_ELITE_SHIELD_V4_0",
       signal: newSignal
     });
 
