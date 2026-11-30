@@ -5,7 +5,7 @@ export const config = {
 export default async function handler(req, res) {
   try {
     // =========================================================================
-    // 0. TELEGRAM, FIREBASE & XM GLOBAL MT5 PARAMETRELERİ (V7.3 +9$->+3$ LOCK)
+    // 0. TELEGRAM, FIREBASE & XM GLOBAL MT5 PARAMETRELERİ (V7.3 7/24 AKTİF)
     // =========================================================================
     const TG_BOT_TOKEN = "8682225307:AAHaa-hieKBBluU6uZ2_-OgSPxGR7OwMssE";
     const TG_CHANNEL_ID = "-1004404988937";
@@ -54,7 +54,6 @@ export default async function handler(req, res) {
       } catch (e) {}
     }
 
-    // Pine Script ta.rsi(close, 14) ile birebir Wilder RMA dizisi
     function calculateRSIArray(closes, period = 14) {
       const out = new Array(closes.length).fill(50);
       if (closes.length <= period) return out;
@@ -288,7 +287,6 @@ export default async function handler(req, res) {
         const fallbackTpHit = !isExecutedOnMt5 ? (diffDollar >= targetTp) : (diffDollar >= targetTp + 0.35);
         const fallbackSlHit = !isExecutedOnMt5 ? (isBuy ? xmData.bid <= activeSlPrice : xmData.ask >= activeSlPrice) : currentSlHit;
 
-        // KÂRLI TAM HEDEF VEYA TAKİP EDEN KİLİT KAPANIŞI
         if ((isClosedOnMt5 && realizedMove >= -0.05) || (fallbackTpHit && realizedMove >= 0) || (fallbackSlHit && realizedMove >= 0)) {
           const closedAtNow = Date.now();
           const cleanRealized = parseFloat(realizedMove.toFixed(2));
@@ -320,7 +318,6 @@ export default async function handler(req, res) {
           continue;
         }
 
-        // GERÇEK STOP-LOSS KAPANIŞI
         if ((isClosedOnMt5 && realizedMove < -0.05) || (fallbackSlHit && realizedMove < -0.05)) {
           const closedAtNow = Date.now();
           const cleanRealized = parseFloat(realizedMove.toFixed(2));
@@ -379,22 +376,12 @@ export default async function handler(req, res) {
     }
 
     // =========================================================================
-    // MODÜL 2: V7.3 SAF DİP & TEPE TEYİT MOTORU (GECE KORUMALI: 08:00 - 23:00)
+    // MODÜL 2: V7.3 SAF DİP & TEPE TEYİT MOTORU (GECE DAHİL AKTİF)
     // =========================================================================
     if (isFridayCloseLock) {
       return res.status(200).json({ status: "FRIDAY_CLOSE_LOCK", mode: "XM_PURE_REVERSAL_V7_3" });
     }
 
-    const isActiveHours = (hourDec >= 8.0 && hourDec < 23.0);
-    if (!isActiveHours) {
-      return res.status(200).json({
-        status: "NIGHT_PROTECTION_SLEEP",
-        message: "Gece koruması aktif (23:00 - 08:00 kapalı).",
-        mode: "XM_PURE_REVERSAL_V7_3"
-      });
-    }
-
-    // ÜST ÜSTE 2 GERÇEK SL SONRASI 30 DAKİKA SOĞUMA
     const closedSorted = Object.values(goldSignals)
       .filter(s => s && (s.status === 'TP_HIT' || s.status === 'SL_HIT') && s.closedAt)
       .sort((a, b) => b.closedAt - a.closedAt);
@@ -432,7 +419,6 @@ export default async function handler(req, res) {
       return res.status(200).json({ status: "MARKET_OPEN_WARMUP", mode: "XM_PURE_REVERSAL_V7_3" });
     }
 
-    // Yalnızca tamamen kapanmış mumlar üzerinden sıfır-lookahead hesaplama
     const closedCandles = candles.slice(0, candles.length - 1);
     const L = closedCandles.length - 1;
     if (L < 150) {
@@ -443,13 +429,11 @@ export default async function handler(req, res) {
     const closesArr = closedCandles.map(c => c.close);
     const rsi14Arr = calculateRSIArray(closesArr, 14);
 
-    // 1) Son 120 dakikalık ana dalga büyüklüğü
     const slice120 = closedCandles.slice(-120);
     const hi120 = Math.max(...slice120.map(c => c.high));
     const lo120 = Math.min(...slice120.map(c => c.low));
     const waveRange = hi120 - lo120;
 
-    // 2) 1. Ayak: 6 ile 45 mum önceki ilk aşırı dip/tepe ve RSI(14) izi (40 mumluk pencere)
     const prev40Candles = closedCandles.slice(L - 45, L - 5);
     const prev40Rsi = rsi14Arr.slice(L - 45, L - 5);
     const prevDipLow = Math.min(...prev40Candles.map(c => c.low));
@@ -457,7 +441,6 @@ export default async function handler(req, res) {
     const prevTopHigh = Math.max(...prev40Candles.map(c => c.high));
     const prevTopRsi = Math.max(...prev40Rsi);
 
-    // 3) 2. Ayak: Son 4 kapanmış mumdaki ikili test / likidite süpürmesi ve RSI tükenişi
     const rec4Candles = closedCandles.slice(-4);
     const rec4Rsi = rsi14Arr.slice(-4);
     const recLow = Math.min(...rec4Candles.map(c => c.low));
@@ -465,7 +448,6 @@ export default async function handler(req, res) {
     const recHigh = Math.max(...rec4Candles.map(c => c.high));
     const recRsiH = Math.max(...rec4Rsi);
 
-    // 4) Yapı Kırılımı Teyidi: Teyit mumundan hemen önceki 4 mumun tavan/taban kırılımı
     const struct4Candles = closedCandles.slice(L - 4, L);
     const hh4 = Math.max(...struct4Candles.map(c => c.high));
     const ll4 = Math.min(...struct4Candles.map(c => c.low));
