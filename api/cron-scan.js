@@ -13,7 +13,7 @@ export default async function handler(req, res) {
     const FIREBASE_BASE_URL = "https://mineora-web-default-rtdb.firebaseio.com";
 
     const MT5_SYMBOL = "GOLD";
-    const LOT_SIZE = 0.05;                        // DENEME MODU: 0.05 LOT SABİT
+    const LOT_SIZE = 0.20;                        // DENEME MODU: 0.20 LOT SABİT
     const MAX_ALLOWED_SPREAD = 0.80;              // MAKS. CANLI XM SPREAD ($0.80)
 
     // V7.2 SAF DİP & TEPE TEYİT AVCISI PARAMETRELERİ (EMA 200 YOK!)
