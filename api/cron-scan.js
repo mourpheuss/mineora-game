@@ -5,40 +5,37 @@ export const config = {
 export default async function handler(req, res) {
   try {
     // =========================================================================
-    // 0. TELEGRAM, FIREBASE & XM GLOBAL MT5 PARAMETRELERİ (93-XM V5.0)
+    // 0. TELEGRAM, FIREBASE & XM GLOBAL MT5 PARAMETRELERİ (V6.1 DIRECT BE)
     // =========================================================================
     const TG_BOT_TOKEN = "8682225307:AAHaa-hieKBBluU6uZ2_-OgSPxGR7OwMssE";
     const TG_CHANNEL_ID = "-1004404988937";
     const TG_ADMIN_ID = "6457294906";
     const FIREBASE_BASE_URL = "https://mineora-web-default-rtdb.firebaseio.com";
 
-    const MT5_SYMBOL = "GOLD";                     // XM GLOBAL MT5 SEMBOL ADI
-    const LOT_SIZE = 0.15;                         // 0.30 LOT (İstersen 0.20'ye düşürebilirsin)
-    const TP_DOLLAR = 5.00;                        // HEDEF TAKE-PROFIT (+$5.00)
-    const SL_DOLLAR = 10.00;                       // SABİT STOP-LOSS (-$10.00)
-    const MAX_ALLOWED_SPREAD = 0.80;               // MAKS. İZİN VERİLEN CANLI XM SPREAD ($0.80)
+    const MT5_SYMBOL = "GOLD";
+    const LOT_SIZE = 0.20;                        // 0.20 LOT SABİT
+    const MAX_ALLOWED_SPREAD = 0.80;              // MAKS. CANLI XM SPREAD ($0.80)
 
-    // 60 DK KANAL + MOMENTUM + DİP/TEPE DUVAR KALKANLARI (05:46 & 08:52 STOP ÖNLEYİCİ)
-    const MIN_ROOM_TO_EXTREME = 6.50;              // 45 DK DİP/TEPE DUVARINA EN AZ $6.50 AÇIK ALAN ŞARTI
-    const MAX_SELL_LOWER_Z = -0.85;                // KANAL ALT BANDINDA (Z <= -0.85) SELL YASAK!
-    const MAX_BUY_UPPER_Z = 0.85;                  // KANAL ÜST BANDINDA (Z >= +0.85) BUY YASAK!
-    const MIN_CHANNEL_STD = 1.60;                  // 60 DK KANAL DARSA (YATAY TESTERE) İŞLEM AÇMA
-    const MIN_MACRO_EMA_GAP = 1.80;                // EMA 60 İLE EMA 200 ARASI EN AZ $1.80 NET TREND AÇIKLIĞI
-    const MIN_EMA_SLOPE = 0.22;                    // 8 BARDA EN AZ $0.22 EMA 60 EĞİMİ
+    // MOTOR 1: VOL_BREAK (AKTİF VOLATİLİTE KIRILIM + DOĞRUDAN MT5 STEP-LOCK)
+    const VB_LOOKBACK = 40;                       // 40 DK TAVAN/TABAN KIRILIMI
+    const VB_MIN_ATR60 = 2.00;                    // EN AZ $2.00 SAATLİK ATR ŞARTI
+    const VB_MIN_VOL_RATIO = 1.15;                // ATR14 / ATR120 >= 1.15 VOLATİLİTE PATLAMASI
+    const VB_MIN_BODY = 1.10;                     // EN AZ $1.10 NET KIRILIM GÖVDESİ
+    const VB_TP_DOLLAR = 16.00;                   // ANA HEDEF TP (+$16.00 ONS)
+    const VB_SL_DOLLAR = 9.00;                    // İLK STOP-LOSS (-$9.00 ONS)
 
-    // 15M ANA HAVUZ & 60M KANAL BANDI DÖNÜŞ PARAMETRELERİ
-    const MIN_WICK_RATIO_MAIN = 0.45;              // EN AZ %45 KURUMSAL REDDETME FİTİLİ
-    const MIN_WICK_PENETRATION = 0.30;             // KUTU DIŞINA EN AZ $0.30 NET İĞNE TAŞMASI
-    const MIN_REJECTION_CLOSE_BUF = 0.15;          // KUTU İÇİNE EN AZ $0.15 GÖVDE DÖNÜŞÜ
-    const MIN_BOX_RANGE_MAIN = 1.80;               // 15 DK HAVUZ MİN. KUTU GENİŞLİĞİ ($1.80)
-    const MAX_SLIP_FROM_CLOSE = 1.35;              // MUM KAPANIŞINDAN MAKS. $1.35 SAPMA
-    const BAND_Z_TRIGGER = 1.45;                   // 60M KANAL ÜST/ALT BANDINDAN TREND YÖNÜ DÖNÜŞ EŞİĞİ
+    // MOTOR 2: RANGE_REV (SAKİN SEANS 60M KANAL ±2.2 STD DÖNÜŞ + GİRİŞE ÇEKME)
+    const MR_Z_THRESHOLD = 2.20;                  // 60 DK KANAL ±2.2 STD TAŞMA ŞARTI
+    const MR_MIN_STD60 = 1.50;                    // MİN. KANAL STANDART SAPMASI
+    const MR_MAX_STD60 = 5.50;                    // AŞIRI ŞOK KALKANI
+    const MR_MAX_MACRO_GAP = 15.00;               // |EMA60 - EMA200| <= $15.00
+    const MR_TP_DOLLAR = 6.00;                    // KANAL İÇİ HEDEF (+$6.00 ONS)
+    const MR_SL_DOLLAR = 10.00;                   // İLK STOP-LOSS (-$10.00 ONS)
 
-    const SIGNAL_COOLDOWN_MS = 6 * 60 * 1000;      // SİNYALLER ARASI 6 DK SOĞUMA SÜRESİ
-    const SINGLE_SL_COOLDOWN_MS = 25 * 60 * 1000;  // TEK SL SONRASI 25 DK V-DÖNÜŞ BEKLEME MOLASI
-    const DOUBLE_SL_COOLDOWN_MS = 90 * 60 * 1000;  // ÜST ÜSTE 2 SL SONRASI 90 DK TAM KORUMA MOLASI
-    const MAX_WINDOW_GAP_MS = 30 * 60 * 1000;      // PAZARTESİ / GECE AÇILIŞ GAP KUTUSU KORUMASI
-    const MAX_FEED_STALE_MS = 35 * 1000;           // XM VERİSİ 35 SN'DEN ESKİYSE BEKLE
+    const SIGNAL_COOLDOWN_MS = 12 * 60 * 1000;    // SİNYALLER ARASI 12 DK SOĞUMA
+    const DOUBLE_SL_COOLDOWN_MS = 30 * 60 * 1000; // ÜST ÜSTE 2 GERÇEK SL SONRASI SADECE 30 DK MOLA (GÜNÜ KAPATMAZ!)
+    const MAX_WINDOW_GAP_MS = 35 * 60 * 1000;     // AÇILIŞ GAP MUMU KORUMASI (20 TAZE MUM)
+    const MAX_FEED_STALE_MS = 35 * 1000;          // XM VERİSİ 35 SN'DEN ESKİYSE BEKLE
     const startTime = Date.now();
 
     async function sendTelegramAlert(text) {
@@ -64,51 +61,62 @@ export default async function handler(req, res) {
       } catch (e) {}
     }
 
-    function calculateEMAArray(closes, period) {
-      const out = new Array(closes.length).fill(0);
-      if (closes.length === 0) return out;
+    function calculateEMAArray(arr, period) {
+      const out = new Array(arr.length).fill(0);
+      if (arr.length === 0) return out;
       const k = 2 / (period + 1);
-      out[0] = closes[0];
-      for (let i = 1; i < closes.length; i++) {
-        out[i] = closes[i] * k + out[i - 1] * (1 - k);
+      out[0] = arr[0];
+      for (let i = 1; i < arr.length; i++) {
+        out[i] = arr[i] * k + out[i - 1] * (1 - k);
       }
       return out;
+    }
+
+    function calculateATR(candles, period) {
+      if (candles.length < period + 1) return 0;
+      const trs = [];
+      for (let i = 1; i < candles.length; i++) {
+        const h = candles[i].high;
+        const l = candles[i].low;
+        const pc = candles[i - 1].close;
+        trs.push(Math.max(h - l, Math.abs(h - pc), Math.abs(l - pc)));
+      }
+      const slice = trs.slice(-period);
+      return slice.reduce((a, b) => a + b, 0) / slice.length;
+    }
+
+    function calculateRSI7(closes) {
+      if (closes.length < 10) return { prev: 50, curr: 50 };
+      let avgGain = 0;
+      let avgLoss = 0;
+      let prevRsi = 50;
+      const alpha = 1 / 7;
+      for (let i = 1; i < closes.length; i++) {
+        const diff = closes[i] - closes[i - 1];
+        const gain = diff > 0 ? diff : 0;
+        const loss = diff < 0 ? -diff : 0;
+        if (i === 1) {
+          avgGain = gain;
+          avgLoss = loss;
+        } else {
+          avgGain = gain * alpha + avgGain * (1 - alpha);
+          avgLoss = loss * alpha + avgLoss * (1 - alpha);
+        }
+        if (i === closes.length - 2) {
+          prevRsi = 100 - 100 / (1 + avgGain / Math.max(avgLoss, 1e-6));
+        }
+      }
+      const currRsi = 100 - 100 / (1 + avgGain / Math.max(avgLoss, 1e-6));
+      return { prev: prevRsi, curr: currRsi };
     }
 
     function calculateChannel60(candles) {
       const slice = candles.slice(-60);
       const closes = slice.map(c => c.close);
-      const mean = closes.reduce((a, b) => a + b, 0) / closes.length;
-      const variance = closes.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / closes.length;
+      const mid = closes.reduce((a, b) => a + b, 0) / closes.length;
+      const variance = closes.reduce((a, b) => a + Math.pow(b - mid, 2), 0) / closes.length;
       const std = Math.max(Math.sqrt(variance), 0.30);
-      return { mid: mean, std, upper: mean + 2 * std, lower: mean - 2 * std };
-    }
-
-    function calculateCCI20(candles) {
-      if (candles.length < 21) return { prev: 0, curr: 0 };
-      function cciAt(endIdx) {
-        const sub = candles.slice(endIdx - 20, endIdx);
-        const tps = sub.map(c => (c.high + c.low + c.close) / 3);
-        const sma = tps.reduce((a, b) => a + b, 0) / 20;
-        const mad = tps.reduce((a, b) => a + Math.abs(b - sma), 0) / 20;
-        return (tps[19] - sma) / Math.max(0.015 * mad, 0.01);
-      }
-      return { prev: cciAt(candles.length - 1), curr: cciAt(candles.length) };
-    }
-
-    function calculateMACD(closes) {
-      const ema12 = calculateEMAArray(closes, 12);
-      const ema26 = calculateEMAArray(closes, 26);
-      const macdLine = closes.map((_, i) => ema12[i] - ema26[i]);
-      const sigLine = calculateEMAArray(macdLine, 9);
-      const hist = macdLine.map((v, i) => v - sigLine[i]);
-      const n = hist.length;
-      return {
-        histCurr: hist[n - 1] || 0,
-        histPrev: hist[n - 2] || 0,
-        ema12Curr: ema12[n - 1] || 0,
-        ema26Curr: ema26[n - 1] || 0
-      };
+      return { mid, std };
     }
 
     function getTurkeyDateObj(ts = Date.now()) {
@@ -148,8 +156,7 @@ export default async function handler(req, res) {
         const gsRes = await fetch(`${FIREBASE_BASE_URL}/gold_signals.json`);
         const allSignals = (await gsRes.json()) || {};
         const daySignals = Object.values(allSignals).filter(s => {
-          if (!s || !s.createdAt) return false;
-          if (s.status === 'SKIPPED_BY_BRIDGE') return false;
+          if (!s || !s.createdAt || s.status === 'SKIPPED_BY_BRIDGE') return false;
           return formatTrDateKey(getTurkeyDateObj(s.createdAt)) === reportDateKey;
         });
 
@@ -161,14 +168,13 @@ export default async function handler(req, res) {
 
         for (const s of daySignals) {
           const sigLot = s.lotSize || LOT_SIZE;
+          const move = Number(s.realizedDollar || 0);
           if (s.status === 'TP_HIT') {
             tpCount++;
-            const move = s.realizedDollar || TP_DOLLAR;
             totalDollarMove += move;
             totalNetUsd += move * sigLot * 100;
           } else if (s.status === 'SL_HIT') {
             slCount++;
-            const move = s.realizedDollar || -SL_DOLLAR;
             totalDollarMove += move;
             totalNetUsd += move * sigLot * 100;
           } else if (s.status === 'OPEN') {
@@ -184,31 +190,26 @@ export default async function handler(req, res) {
           `📊 <b>GÜNLÜK XAUUSD SİNYAL ÖZETİ (${reportDateKey})</b>\n` +
           `━━━━━━━━━━━━━━━━━━━━\n` +
           `📌 <b>Toplam İşlenen Sinyal:</b> ${daySignals.length} Adet\n` +
-          `🎯 <b>Başarılı (TP):</b> ${tpCount} Adet\n` +
+          `🎯 <b>Kârlı / Başabaş Kapanış:</b> ${tpCount} Adet\n` +
           `🛑 <b>Stop-Loss (SL):</b> ${slCount} Adet\n` +
           `⏳ <b>Açık Kalan:</b> ${openCount} Adet\n` +
-          `📈 <b>Başarı Oranı:</b> %${winRate}\n` +
+          `📈 <b>Kayıpsız Kapanış Oranı:</b> %${winRate}\n` +
           `━━━━━━━━━━━━━━━━━━━━\n` +
           `💰 <b>Net Ons Hareketi:</b> <b>${signPrefix}$${totalDollarMove.toFixed(2)}</b>\n` +
-          `💵 <b>Net Lot Karşılığı (${LOT_SIZE.toFixed(2)} Lot):</b> <b>${totalNetUsd >= 0 ? '+' : ''}$${totalNetUsd.toFixed(2)}</b>\n` +
-          `⚡ <i>Sistem 24 saat kesintisiz taramaya devam etmektedir.</i>`;
+          `💵 <b>Net Lot Karşılığı (${LOT_SIZE.toFixed(2)} Lot):</b> <b>${totalNetUsd >= 0 ? '+' : ''}$${totalNetUsd.toFixed(2)}</b>`;
 
         await sendTelegramAlert(summaryMsg);
       }
     }
 
-    // =========================================================================
-    // 2. HAFTA SONU PİYASA KAPALI KONTROLÜ
-    // =========================================================================
     if (dayOfWeek === 0 || dayOfWeek === 6) {
       return res.status(200).json({ status: "WEEKEND_CLOSED", message: "Hafta sonu altın piyasası kapalı." });
     }
 
-    const isNightThinHours = hourDec < 7.5; // 00:00 - 07:30 TR sığ Asya saatleri (ekstra seçici kalkan)
     const isFridayCloseLock = (dayOfWeek === 5 && hourDec >= 22.5);
 
     // =========================================================================
-    // 3. DOĞRUDAN XM GLOBAL MT5 CANLI FİYAT VE M1 MUM VERİSİ (VPS BRIDGE)
+    // 2. CANLI XM GLOBAL MT5 MUM VE FİYAT BESLEMESİ
     // =========================================================================
     async function fetchXmMt5GoldData() {
       try {
@@ -252,25 +253,13 @@ export default async function handler(req, res) {
     }
 
     const goldData = await fetchXmMt5GoldData();
-
     if (!goldData) {
-      return res.status(200).json({
-        status: "WAITING_XM_MT5_FEED",
-        message: "VPS mt5_bridge.py üzerinden XM Global MT5 mum verisi bekleniyor."
-      });
+      return res.status(200).json({ status: "WAITING_XM_MT5_FEED" });
     }
-
     if (goldData.stale) {
-      return res.status(200).json({
-        status: "STALE_XM_MT5_FEED",
-        ageSec: goldData.ageSec,
-        message: `XM MT5 verisi ${goldData.ageSec} saniyedir güncellenmedi; VPS mt5_bridge.py kontrol edilmeli.`
-      });
+      return res.status(200).json({ status: "STALE_XM_MT5_FEED", ageSec: goldData.ageSec });
     }
 
-    // =========================================================================
-    // 4. FIREBASE ÜZERİNDEN AÇIK SİNYALLERİ ÇEK
-    // =========================================================================
     let goldSignals = {};
     let lastSignalTimestamp = 0;
 
@@ -289,13 +278,10 @@ export default async function handler(req, res) {
       const state = await fetchSignalsState();
       goldSignals = state.signals;
       lastSignalTimestamp = state.lastTs;
-    } catch (e) {
-      goldSignals = {};
-      lastSignalTimestamp = 0;
-    }
+    } catch (e) {}
 
     // =========================================================================
-    // MODÜL 1: XM GLOBAL MT5 GERÇEK TP VE SL DENETLEYİCİSİ
+    // MODÜL 1: AÇIK POZİSYON VE GİRİŞE ÇEKİLMİŞ STOP / TP TAKİBİ
     // =========================================================================
     async function evaluateOpenGoldSignals(xmData) {
       let openCount = 0;
@@ -305,15 +291,13 @@ export default async function handler(req, res) {
 
         if (sig.vpsExecuted === true && sig.mt5Status && sig.mt5Status !== 'EXECUTED') {
           sig.status = 'SKIPPED_BY_BRIDGE';
-          sig.closedAt = Date.now();
-          await patchFirebaseSignal(sigKey, { status: 'SKIPPED_BY_BRIDGE', closedAt: sig.closedAt });
+          await patchFirebaseSignal(sigKey, { status: 'SKIPPED_BY_BRIDGE', closedAt: Date.now() });
           continue;
         }
 
         if (sig.vpsExecuted === false && sig.createdAt && (Date.now() - sig.createdAt) > 90000) {
           sig.status = 'SKIPPED_BY_BRIDGE';
-          sig.closedAt = Date.now();
-          await patchFirebaseSignal(sigKey, { status: 'SKIPPED_BY_BRIDGE', closedAt: sig.closedAt });
+          await patchFirebaseSignal(sigKey, { status: 'SKIPPED_BY_BRIDGE', closedAt: Date.now() });
           continue;
         }
 
@@ -325,8 +309,9 @@ export default async function handler(req, res) {
         const closeCheckPrice = isBuy ? xmData.bid : xmData.ask;
         const diffDollar = isBuy ? (closeCheckPrice - entryRef) : (entryRef - closeCheckPrice);
 
-        const targetTp = sig.tp ? Math.abs(sig.tp - sig.entry) : TP_DOLLAR;
-        const targetSl = sig.sl ? Math.abs(sig.sl - sig.entry) : SL_DOLLAR;
+        const targetTp = Number(sig.tpDist || Math.abs(sig.tp - sig.entry));
+        const activeSlPrice = Number(sig.mt5SlPrice || sig.sl);
+        const currentSlHit = isBuy ? (xmData.bid <= activeSlPrice - 0.35) : (xmData.ask >= activeSlPrice + 0.35);
 
         const isClosedOnMt5 = sig.mt5Closed === true;
         const realizedMove = isClosedOnMt5 && sig.mt5RealizedDollar !== undefined
@@ -337,29 +322,28 @@ export default async function handler(req, res) {
           : closeCheckPrice;
 
         const fallbackTpHit = !isExecutedOnMt5 ? (diffDollar >= targetTp) : (diffDollar >= targetTp + 0.35);
-        const fallbackSlHit = !isExecutedOnMt5 ? (diffDollar <= -targetSl) : (diffDollar <= -targetSl - 0.35);
+        const fallbackSlHit = !isExecutedOnMt5 ? (isBuy ? xmData.bid <= activeSlPrice : xmData.ask >= activeSlPrice) : currentSlHit;
 
-        if ((isClosedOnMt5 && realizedMove > 0) || fallbackTpHit) {
+        // KÂRLI VEYA GİRİŞE ÇEKİLMİŞ BAŞABAŞ+ KAPANIŞ (realizedMove >= -0.05 SL SAYILMAZ!)
+        if ((isClosedOnMt5 && realizedMove >= -0.05) || (fallbackTpHit && realizedMove >= 0) || (fallbackSlHit && realizedMove >= 0)) {
           const closedAtNow = Date.now();
           const cleanRealized = parseFloat(realizedMove.toFixed(2));
-          sig.status = 'TP_HIT';
-          sig.exitPrice = finalExitPrice;
-          sig.closedAt = closedAtNow;
-          sig.realizedDollar = cleanRealized;
-
           const usedLot = sig.lotSize || LOT_SIZE;
           const estNetUsd = sig.mt5ProfitUsd !== undefined
             ? Number(sig.mt5ProfitUsd).toFixed(2)
             : (cleanRealized * usedLot * 100).toFixed(2);
 
+          let tpLabel = "ANA HEDEF TP GELDİ";
+          if (cleanRealized < targetTp - 0.50) {
+            tpLabel = cleanRealized <= 1.20 ? "GİRİŞ KORUMASI (BAŞABAŞ+) KAPANDI" : "KADEMELİ KÂR KİLİDİ KAPANDI";
+          }
+
           const tpMsg =
-            `🎯 <b>XAUUSD (GOLD) | TP GELDİ (+$${targetTp.toFixed(2)})</b>\n` +
+            `🎯 <b>XAUUSD (GOLD) | ${tpLabel}</b>\n` +
             `━━━━━━━━━━━━━━━━━━━━\n` +
-            `🧭 <b>İşlem Yönü:</b> ${isBuy ? '🟢 BUY (LONG)' : '🔴 SELL (SHORT)'}\n` +
-            `💵 <b>XM Giriş Fiyatı:</b> <code>$${entryRef.toFixed(2)}</code>\n` +
-            `🏁 <b>XM TP Kapanış:</b> <code>$${finalExitPrice.toFixed(2)}</code>\n` +
-            `💰 <b>Kazanç:</b> <b>+$${Math.abs(cleanRealized).toFixed(2)} Ons</b> (${usedLot.toFixed(2)} Lot: <b>+$${estNetUsd}</b>)\n` +
-            `✅ <i>XM Global MT5 üzerinde hedef başarıyla tamamlandı!</i>`;
+            `🧭 <b>İşlem:</b> ${isBuy ? '🟢 BUY' : '🔴 SELL'} (${sig.setupType || 'HYBRID'})\n` +
+            `💵 <b>XM Giriş:</b> <code>$${entryRef.toFixed(2)}</code> | <b>Çıkış:</b> <code>$${finalExitPrice.toFixed(2)}</code>\n` +
+            `💰 <b>Sonuç:</b> <b>+${cleanRealized.toFixed(2)}$ Ons</b> (${usedLot.toFixed(2)} Lot: <b>+$${estNetUsd}</b>)`;
 
           await sendTelegramAlert(tpMsg);
           await patchFirebaseSignal(sigKey, {
@@ -368,31 +352,26 @@ export default async function handler(req, res) {
             closedAt: closedAtNow,
             realizedDollar: cleanRealized
           });
+          sig.status = 'TP_HIT';
           openCount--;
           continue;
         }
 
-        if ((isClosedOnMt5 && realizedMove <= 0) || fallbackSlHit) {
+        // GERÇEK STOP-LOSS KAPANIŞI (realizedMove < -0.05)
+        if ((isClosedOnMt5 && realizedMove < -0.05) || (fallbackSlHit && realizedMove < -0.05)) {
           const closedAtNow = Date.now();
           const cleanRealized = parseFloat(realizedMove.toFixed(2));
-          sig.status = 'SL_HIT';
-          sig.exitPrice = finalExitPrice;
-          sig.closedAt = closedAtNow;
-          sig.realizedDollar = cleanRealized;
-
           const usedLot = sig.lotSize || LOT_SIZE;
           const estLossUsd = sig.mt5ProfitUsd !== undefined
             ? Math.abs(Number(sig.mt5ProfitUsd)).toFixed(2)
             : Math.abs(cleanRealized * usedLot * 100).toFixed(2);
 
           const slMsg =
-            `🛑 <b>XAUUSD (GOLD) | SL GELDİ (-$${targetSl.toFixed(2)})</b>\n` +
+            `🛑 <b>XAUUSD (GOLD) | SL KAPANIŞI</b>\n` +
             `━━━━━━━━━━━━━━━━━━━━\n` +
-            `🧭 <b>İşlem Yönü:</b> ${isBuy ? '🟢 BUY (LONG)' : '🔴 SELL (SHORT)'}\n` +
-            `💵 <b>XM Giriş Fiyatı:</b> <code>$${entryRef.toFixed(2)}</code>\n` +
-            `📉 <b>XM SL Kapanış:</b> <code>$${finalExitPrice.toFixed(2)}</code>\n` +
-            `💸 <b>Zarar:</b> <b>-$${Math.abs(cleanRealized).toFixed(2)} Ons</b> (${usedLot.toFixed(2)} Lot: <b>-$${estLossUsd}</b>)\n` +
-            `🛡️ <i>XM Global MT5 stop tetiklendi; koruma kalkanı devrede.</i>`;
+            `🧭 <b>İşlem:</b> ${isBuy ? '🟢 BUY' : '🔴 SELL'} (${sig.setupType || 'HYBRID'})\n` +
+            `💵 <b>XM Giriş:</b> <code>$${entryRef.toFixed(2)}</code> | <b>Çıkış:</b> <code>$${finalExitPrice.toFixed(2)}</code>\n` +
+            `💸 <b>Zarar:</b> <b>-$${Math.abs(cleanRealized).toFixed(2)} Ons</b> (${usedLot.toFixed(2)} Lot: <b>-$${estLossUsd}</b>)`;
 
           await sendTelegramAlert(slMsg);
           await patchFirebaseSignal(sigKey, {
@@ -401,6 +380,7 @@ export default async function handler(req, res) {
             closedAt: closedAtNow,
             realizedDollar: cleanRealized
           });
+          sig.status = 'SL_HIT';
           openCount--;
         }
       }
@@ -417,9 +397,7 @@ export default async function handler(req, res) {
           fetchXmMt5GoldData(),
           fetchSignalsState().catch(() => null)
         ]);
-        if (freshState && freshState.signals) {
-          goldSignals = freshState.signals;
-        }
+        if (freshState && freshState.signals) goldSignals = freshState.signals;
         if (!freshData || freshData.stale) continue;
 
         activeCount = await evaluateOpenGoldSignals(freshData);
@@ -431,212 +409,127 @@ export default async function handler(req, res) {
           status: "TRACKING_XM_MT5_POSITION",
           bid: goldData.bid,
           ask: goldData.ask,
-          mode: "24H_XM_CHANNEL_SHIELD_V5_0",
-          message: `XM Global MT5 açık pozisyonu +$${TP_DOLLAR.toFixed(2)} TP / -$${SL_DOLLAR.toFixed(2)} SL için canlı izleniyor.`
+          mode: "XM_HYBRID_DIRECT_BE_V6_1"
         });
       }
     }
 
     // =========================================================================
-    // MODÜL 2: V5.0 CHANNEL & MOMENTUM SHIELD (60M KANAL + CCI/MACD + 15M SÜPÜRME)
+    // MODÜL 2: V6.1 ÇİFT REJİM MOTORU (GÜNÜ KAPATMAZ, SADECE 2 SL SONRASI 30 DK MOLA)
     // =========================================================================
     if (isFridayCloseLock) {
-      return res.status(200).json({
-        status: "FRIDAY_CLOSE_LOCK",
-        livePrice: goldData.currentPrice,
-        mode: "24H_XM_CHANNEL_SHIELD_V5_0"
-      });
+      return res.status(200).json({ status: "FRIDAY_CLOSE_LOCK", mode: "XM_HYBRID_DIRECT_BE_V6_1" });
     }
 
+    // ÜST ÜSTE 2 GERÇEK SL SONRASI SADECE 30 DAKİKA SOĞUMA (GÜNÜ KAPATMAZ!)
     const closedSorted = Object.values(goldSignals)
       .filter(s => s && (s.status === 'TP_HIT' || s.status === 'SL_HIT') && s.closedAt)
       .sort((a, b) => b.closedAt - a.closedAt);
 
-    // 1) ÜST ÜSTE 2 SL SONRASI 90 DK TAM KORUMA MOLASI
     if (
       closedSorted.length >= 2 &&
       closedSorted[0].status === 'SL_HIT' &&
       closedSorted[1].status === 'SL_HIT' &&
       (Date.now() - closedSorted[0].closedAt) < DOUBLE_SL_COOLDOWN_MS
     ) {
+      const remainMin = Math.ceil((DOUBLE_SL_COOLDOWN_MS - (Date.now() - closedSorted[0].closedAt)) / 60000);
       return res.status(200).json({
-        status: "DOUBLE_SL_PROTECTION_COOLDOWN",
-        livePrice: goldData.currentPrice,
-        mode: "24H_XM_CHANNEL_SHIELD_V5_0",
-        message: "Üst üste 2 SL sonrası ters piyasa dalgasını atlatmak için 90 dk koruma molası aktif."
-      });
-    }
-
-    // 2) TEK SL SONRASI 25 DK V-DÖNÜŞ SOĞUMA MOLASI
-    if (
-      closedSorted.length >= 1 &&
-      closedSorted[0].status === 'SL_HIT' &&
-      (Date.now() - closedSorted[0].closedAt) < SINGLE_SL_COOLDOWN_MS
-    ) {
-      return res.status(200).json({
-        status: "SINGLE_SL_COOLDOWN",
-        livePrice: goldData.currentPrice,
-        mode: "24H_XM_CHANNEL_SHIELD_V5_0",
-        message: "Stop sonrası piyasa yapısının oturması için 25 dk bekleme aktif."
+        status: "DOUBLE_SL_30M_COOLDOWN",
+        remainingMinutes: remainMin,
+        mode: "XM_HYBRID_DIRECT_BE_V6_1",
+        message: `Üst üste 2 SL sonrası 30 dk soğuma aktif (${remainMin} dk kaldı); süre bitince gün içi tarama otomatik devam eder.`
       });
     }
 
     if (Date.now() - lastSignalTimestamp < SIGNAL_COOLDOWN_MS) {
-      return res.status(200).json({
-        status: "COOLDOWN",
-        livePrice: goldData.currentPrice,
-        mode: "24H_XM_CHANNEL_SHIELD_V5_0"
-      });
+      return res.status(200).json({ status: "COOLDOWN", mode: "XM_HYBRID_DIRECT_BE_V6_1" });
     }
 
     if (goldData.spread > MAX_ALLOWED_SPREAD) {
       return res.status(200).json({
         status: "HIGH_SPREAD_FILTERED",
         spread: goldData.spread,
-        maxAllowed: MAX_ALLOWED_SPREAD,
-        mode: "24H_XM_CHANNEL_SHIELD_V5_0"
+        mode: "XM_HYBRID_DIRECT_BE_V6_1"
       });
     }
 
     const candles = goldData.candles;
-    const sweepCandle = candles[candles.length - 2];
-    const prevCandle2 = candles[candles.length - 3];
     const currentCandle = candles[candles.length - 1];
-
-    const windowSpanMs = currentCandle.time - candles[candles.length - 20].time;
+    const windowSpanMs = currentCandle.time - candles[candles.length - 21].time;
     if (windowSpanMs > MAX_WINDOW_GAP_MS) {
-      return res.status(200).json({
-        status: "MARKET_OPEN_WARMUP",
-        livePrice: goldData.currentPrice,
-        mode: "24H_XM_CHANNEL_SHIELD_V5_0"
-      });
+      return res.status(200).json({ status: "MARKET_OPEN_WARMUP", mode: "XM_HYBRID_DIRECT_BE_V6_1" });
     }
 
     const closedCandles = candles.slice(0, candles.length - 1);
+    const c1 = closedCandles[closedCandles.length - 1];
+    const c2 = closedCandles[closedCandles.length - 2];
     const closesArr = closedCandles.map(c => c.close);
+
+    const ema20Arr = calculateEMAArray(closesArr, 20);
     const ema60Arr = calculateEMAArray(closesArr, 60);
     const ema200Arr = calculateEMAArray(closesArr, 200);
+    const e20 = ema20Arr[ema20Arr.length - 1];
+    const e60 = ema60Arr[ema60Arr.length - 1];
+    const e200 = ema200Arr[ema200Arr.length - 1];
 
-    const ema60 = ema60Arr[ema60Arr.length - 1];
-    const ema60Prev = ema60Arr[ema60Arr.length - 9] || ema60;
-    const ema200 = ema200Arr[ema200Arr.length - 1];
-    const ema200Prev = ema200Arr[ema200Arr.length - 21] || ema200;
-    const emaSlope = parseFloat((ema60 - ema60Prev).toFixed(2));
-    const ema200Slope = parseFloat((ema200 - ema200Prev).toFixed(2));
+    const atr14 = calculateATR(closedCandles, 14);
+    const atr60 = calculateATR(closedCandles, 60);
+    const atr120 = calculateATR(closedCandles, 120);
+    const volRatio = atr14 / Math.max(atr120, 0.30);
 
-    // 60 DK KANAL, 45 DK DESTEK/DİRENÇ DUVARI, CCI(20) VE MACD HESABI
     const ch60 = calculateChannel60(closedCandles);
-    const zPrice = parseFloat(((goldData.currentPrice - ch60.mid) / ch60.std).toFixed(2));
-    const zHighSweep = (sweepCandle.high - ch60.mid) / ch60.std;
-    const zLowSweep = (sweepCandle.low - ch60.mid) / ch60.std;
+    const zLow1 = (c1.low - ch60.mid) / ch60.std;
+    const zHigh1 = (c1.high - ch60.mid) / ch60.std;
+    const rsi7 = calculateRSI7(closesArr);
 
-    const cci = calculateCCI20(closedCandles);
-    const macd = calculateMACD(closesArr);
-
-    const last45 = closedCandles.slice(-45);
-    const high45m = Math.max(...last45.map(c => c.high));
-    const low45m = Math.min(...last45.map(c => c.low));
-    const momentum10m = sweepCandle.close - closedCandles[closedCandles.length - 11].close;
-
-    const candleSpan = sweepCandle.high - sweepCandle.low;
-    if (candleSpan <= 0 || ch60.std < MIN_CHANNEL_STD) {
-      return res.status(200).json({
-        status: "LOW_VOLATILITY_RANGE_LOCKED",
-        channelStd: parseFloat(ch60.std.toFixed(2)),
-        zScore: zPrice,
-        mode: "24H_XM_CHANNEL_SHIELD_V5_0"
-      });
-    }
-
-    const lowerWick = Math.min(sweepCandle.open, sweepCandle.close) - sweepCandle.low;
-    const upperWick = sweepCandle.high - Math.max(sweepCandle.open, sweepCandle.close);
-    const lowerWickRatio = lowerWick / candleSpan;
-    const upperWickRatio = upperWick / candleSpan;
-
-    // MAKRO TREND + KANAL KONUM + TERS V-DÖNÜŞ KALKANLARI
-    // BUY Şartları: Net yükseliş trendi + Kanal tavanında değil (z < +0.85) + 45m tepeye yer var + MACD/CCI aşağı çakılmıyor
-    const isBuyRegime =
-      (ema60 >= ema200 + MIN_MACRO_EMA_GAP) &&
-      (emaSlope >= MIN_EMA_SLOPE) &&
-      (ema200Slope >= -0.20) &&
-      (zPrice <= MAX_BUY_UPPER_Z) &&
-      (momentum10m >= -4.50) &&
-      (macd.histCurr >= macd.histPrev - 0.08);
-
-    // SELL Şartları: Net düşüş trendi + Kanal dibinde değil (z > -0.85) + 45m dibe yer var + Yukarı V-dönüş yok!
-    const isSellRegime =
-      (ema60 <= ema200 - MIN_MACRO_EMA_GAP) &&
-      (emaSlope <= -MIN_EMA_SLOPE) &&
-      (ema200Slope <= 0.20) &&
-      (zPrice >= MAX_SELL_LOWER_Z) &&
-      (momentum10m <= 4.50) &&
-      (macd.histCurr <= macd.histPrev + 0.08);
-
-    const pool15 = candles.slice(candles.length - 17, candles.length - 2);
-    const microHigh = Math.max(...pool15.map(c => c.high));
-    const microLow = Math.min(...pool15.map(c => c.low));
-    const boxRange = microHigh - microLow;
+    const isVbHours = hourDec >= 8.0 && hourDec <= 20.5;
+    const isMrHours = (hourDec >= 11.75 && hourDec < 15.25) || (hourDec >= 19.25 && hourDec < 23.0);
 
     let newSignal = null;
 
-    // =========================================================================
-    // MOTOR A & B: BUY KURULUMU (15M SÜPÜRME VEYA 60M ALT KANAL TREND DÖNÜŞÜ)
-    // =========================================================================
-    if (isBuyRegime && !isNightThinHours) {
-      const entry = goldData.ask;
-      const roomToCeiling = high45m - entry;
-      const buySlip = entry - sweepCandle.close;
-      const isLiveHoldingBuy =
-        (currentCandle.low >= sweepCandle.low + lowerWick * 0.50) &&
-        (goldData.bid >= currentCandle.open) &&
-        (goldData.bid >= sweepCandle.close);
+    // -------------------------------------------------------------------------
+    // MOTOR 1: VOL_BREAK (40 DK DONCHIAN VOLATİLİTE KIRILIMI + GİRİŞE ÇEKME & KİLİT)
+    // -------------------------------------------------------------------------
+    if (isVbHours && atr60 >= VB_MIN_ATR60 && volRatio >= VB_MIN_VOL_RATIO) {
+      const donchSlice = closedCandles.slice(-(VB_LOOKBACK + 1), -1);
+      const donchHigh = Math.max(...donchSlice.map(c => c.high));
+      const donchLow = Math.min(...donchSlice.map(c => c.low));
 
-      // Kurulum 1: 15m Ana Likidite Süpürme (İğne EMA 200 altını delmemiş, kanal üstünde şişmemiş)
-      const isSweepBuy =
-        (boxRange >= MIN_BOX_RANGE_MAIN) &&
-        (roomToCeiling >= MIN_ROOM_TO_EXTREME) &&
-        (sweepCandle.low <= microLow - MIN_WICK_PENETRATION) &&
-        (sweepCandle.close >= microLow + MIN_REJECTION_CLOSE_BUF) &&
-        (sweepCandle.close >= sweepCandle.open - 0.15) &&
-        (lowerWickRatio >= MIN_WICK_RATIO_MAIN) &&
-        isLiveHoldingBuy &&
-        (buySlip >= 0 && buySlip <= MAX_SLIP_FROM_CLOSE);
+      const isVbBuy =
+        (c1.close > donchHigh) &&
+        (c2.close <= donchHigh) &&
+        ((c1.close - c1.open) >= VB_MIN_BODY) &&
+        (e20 > e60) &&
+        (e60 > e200);
 
-      // Kurulum 2: Yükseliş Trendinde 60m Kanal Alt Bandından CCI + MACD Dönüşü
-      const isChannelDipBuy =
-        (zLowSweep <= -BAND_Z_TRIGGER) &&
-        (sweepCandle.close > sweepCandle.open) &&
-        (sweepCandle.close > prevCandle2.high) &&
-        (cci.prev <= -90 && cci.curr > cci.prev + 12) &&
-        (macd.histCurr > macd.histPrev) &&
-        isLiveHoldingBuy &&
-        (buySlip >= 0 && buySlip <= MAX_SLIP_FROM_CLOSE);
+      const isVbSell =
+        !isVbBuy &&
+        (c1.close < donchLow) &&
+        (c2.close >= donchLow) &&
+        ((c1.open - c1.close) >= VB_MIN_BODY) &&
+        (e20 < e60) &&
+        (e60 < e200);
 
-      if (isSweepBuy || isChannelDipBuy) {
-        const setupTag = isChannelDipBuy ? "60M_BAND_DIP" : "15M_SWEEP";
-        const wickPct = Math.round(lowerWickRatio * 100);
-        const projMove = parseFloat(Math.max(TP_DOLLAR, ch60.upper - entry).toFixed(2));
-
+      if (isVbBuy || isVbSell) {
+        const isBuy = isVbBuy;
+        const entry = isBuy ? goldData.ask : goldData.bid;
         newSignal = {
           id: `gold_${Date.now()}`,
           symbol: MT5_SYMBOL,
           source: goldData.source,
-          setupType: setupTag,
-          direction: "BUY",
+          setupType: "VOL_BREAK",
+          direction: isBuy ? "BUY" : "SELL",
           lotSize: LOT_SIZE,
           entry: parseFloat(entry.toFixed(2)),
-          tp: parseFloat((entry + TP_DOLLAR).toFixed(2)),
-          sl: parseFloat((entry - SL_DOLLAR).toFixed(2)),
-          projectedMove: projMove,
-          projectedTp: parseFloat((entry + projMove).toFixed(2)),
-          isTrendAligned: true,
-          ema60: parseFloat(ema60.toFixed(2)),
-          ema200: parseFloat(ema200.toFixed(2)),
-          channelZ: zPrice,
-          emaSlope,
-          level: parseFloat(microLow.toFixed(2)),
-          wick: parseFloat(sweepCandle.low.toFixed(2)),
-          wickPct,
+          tpDist: VB_TP_DOLLAR,
+          slDist: VB_SL_DOLLAR,
+          tp: parseFloat((isBuy ? entry + VB_TP_DOLLAR : entry - VB_TP_DOLLAR).toFixed(2)),
+          sl: parseFloat((isBuy ? entry - VB_SL_DOLLAR : entry + VB_SL_DOLLAR).toFixed(2)),
+          stepLocks: [[4.2, 0.3], [8.5, 4.5], [12.5, 8.5]],
+          level: parseFloat((isBuy ? donchHigh : donchLow).toFixed(2)),
+          atr60: parseFloat(atr60.toFixed(2)),
+          ema60: parseFloat(e60.toFixed(2)),
+          ema200: parseFloat(e200.toFixed(2)),
           status: "OPEN",
           vpsExecuted: false,
           createdAt: Date.now()
@@ -644,65 +537,48 @@ export default async function handler(req, res) {
       }
     }
 
-    // =========================================================================
-    // MOTOR A & B: SELL KURULUMU (15M SÜPÜRME VEYA 60M ÜST KANAL TREND DÖNÜŞÜ)
-    // =========================================================================
-    if (!newSignal && isSellRegime && (!isNightThinHours || zHighSweep >= 1.20)) {
-      const entry = goldData.bid;
-      const roomToFloor = entry - low45m;
-      const sellSlip = sweepCandle.close - entry;
-      const isLiveHoldingSell =
-        (currentCandle.high <= sweepCandle.high - upperWick * 0.50) &&
-        (goldData.bid <= currentCandle.open) &&
-        (goldData.bid <= sweepCandle.close);
+    // -------------------------------------------------------------------------
+    // MOTOR 2: RANGE_REV (SAKİN SEANS 60M KANAL ±2.2 STD DÖNÜŞÜ + GİRİŞE ÇEKME)
+    // -------------------------------------------------------------------------
+    const macroGap = Math.abs(e60 - e200);
+    if (
+      !newSignal &&
+      isMrHours &&
+      ch60.std >= MR_MIN_STD60 &&
+      ch60.std <= MR_MAX_STD60 &&
+      macroGap <= MR_MAX_MACRO_GAP
+    ) {
+      const isMrBuy =
+        (zLow1 <= -MR_Z_THRESHOLD) &&
+        (c1.close > c1.open) &&
+        (rsi7.curr > rsi7.prev);
 
-      // Kurulum 1: 15m Ana Likidite Süpürme (45m dibe en az $6.50 yer var + İğne EMA 60 üstünü delmemiş!)
-      const isSweepSell =
-        (boxRange >= MIN_BOX_RANGE_MAIN) &&
-        (roomToFloor >= MIN_ROOM_TO_EXTREME) &&
-        (sweepCandle.high <= ema60 - 0.10) &&
-        (sweepCandle.high >= microHigh + MIN_WICK_PENETRATION) &&
-        (sweepCandle.close <= microHigh - MIN_REJECTION_CLOSE_BUF) &&
-        (sweepCandle.close <= sweepCandle.open + 0.15) &&
-        (upperWickRatio >= MIN_WICK_RATIO_MAIN) &&
-        isLiveHoldingSell &&
-        (sellSlip >= 0 && sellSlip <= MAX_SLIP_FROM_CLOSE);
+      const isMrSell =
+        !isMrBuy &&
+        (zHigh1 >= MR_Z_THRESHOLD) &&
+        (c1.close < c1.open) &&
+        (rsi7.curr < rsi7.prev);
 
-      // Kurulum 2: Düşüş Trendinde 60m Kanal Üst Bandından (Tepe Düzeltmesinden) CCI + MACD Dönüşü
-      const isChannelTopSell =
-        (zHighSweep >= BAND_Z_TRIGGER) &&
-        (sweepCandle.close < sweepCandle.open) &&
-        (sweepCandle.close < prevCandle2.low) &&
-        (cci.prev >= 90 && cci.curr < cci.prev - 12) &&
-        (macd.histCurr < macd.histPrev) &&
-        isLiveHoldingSell &&
-        (sellSlip >= 0 && sellSlip <= MAX_SLIP_FROM_CLOSE);
-
-      if (isSweepSell || isChannelTopSell) {
-        const setupTag = isChannelTopSell ? "60M_BAND_TOP" : "15M_SWEEP";
-        const wickPct = Math.round(upperWickRatio * 100);
-        const projMove = parseFloat(Math.max(TP_DOLLAR, entry - ch60.lower).toFixed(2));
-
+      if (isMrBuy || isMrSell) {
+        const isBuy = isMrBuy;
+        const entry = isBuy ? goldData.ask : goldData.bid;
         newSignal = {
           id: `gold_${Date.now()}`,
           symbol: MT5_SYMBOL,
           source: goldData.source,
-          setupType: setupTag,
-          direction: "SELL",
+          setupType: "RANGE_REV",
+          direction: isBuy ? "BUY" : "SELL",
           lotSize: LOT_SIZE,
           entry: parseFloat(entry.toFixed(2)),
-          tp: parseFloat((entry - TP_DOLLAR).toFixed(2)),
-          sl: parseFloat((entry + SL_DOLLAR).toFixed(2)),
-          projectedMove: projMove,
-          projectedTp: parseFloat((entry - projMove).toFixed(2)),
-          isTrendAligned: true,
-          ema60: parseFloat(ema60.toFixed(2)),
-          ema200: parseFloat(ema200.toFixed(2)),
-          channelZ: zPrice,
-          emaSlope,
-          level: parseFloat(microHigh.toFixed(2)),
-          wick: parseFloat(sweepCandle.high.toFixed(2)),
-          wickPct,
+          tpDist: MR_TP_DOLLAR,
+          slDist: MR_SL_DOLLAR,
+          tp: parseFloat((isBuy ? entry + MR_TP_DOLLAR : entry - MR_TP_DOLLAR).toFixed(2)),
+          sl: parseFloat((isBuy ? entry - MR_SL_DOLLAR : entry + MR_SL_DOLLAR).toFixed(2)),
+          stepLocks: [[4.2, 0.3]],
+          level: parseFloat(ch60.mid.toFixed(2)),
+          atr60: parseFloat(atr60.toFixed(2)),
+          ema60: parseFloat(e60.toFixed(2)),
+          ema200: parseFloat(e200.toFixed(2)),
           status: "OPEN",
           vpsExecuted: false,
           createdAt: Date.now()
@@ -716,14 +592,12 @@ export default async function handler(req, res) {
         bid: goldData.bid,
         ask: goldData.ask,
         spread: goldData.spread,
-        ema60: parseFloat(ema60.toFixed(2)),
-        ema200: parseFloat(ema200.toFixed(2)),
-        channelMid: parseFloat(ch60.mid.toFixed(2)),
-        channelZ: zPrice,
-        cci20: parseFloat(cci.curr.toFixed(1)),
-        macdSlope: parseFloat((macd.histCurr - macd.histPrev).toFixed(3)),
-        activeTrend: isBuyRegime ? "BUY_READY" : (isSellRegime ? "SELL_READY" : "CHANNEL_SHIELD_LOCKED"),
-        mode: "24H_XM_CHANNEL_SHIELD_V5_0"
+        lotSize: LOT_SIZE,
+        atr60: parseFloat(atr60.toFixed(2)),
+        volRatio: parseFloat(volRatio.toFixed(2)),
+        channelStd: parseFloat(ch60.std.toFixed(2)),
+        activeEngines: `${isVbHours ? 'VOL_BREAK:ON' : 'VOL_BREAK:OFF'} | ${isMrHours ? 'RANGE_REV:ON' : 'RANGE_REV:OFF'}`,
+        mode: "XM_HYBRID_DIRECT_BE_V6_1"
       });
     }
 
@@ -744,26 +618,27 @@ export default async function handler(req, res) {
     ]);
 
     const isBuy = newSignal.direction === "BUY";
+    const isVb = newSignal.setupType === "VOL_BREAK";
 
     const entryMsg =
-      `🏆 <b>XAUUSD (GOLD) | XM CHANNEL SHIELD (V5.0)</b>\n` +
+      `🏆 <b>XAUUSD (GOLD) | HYBRID PRO (V6.1)</b>\n` +
       `━━━━━━━━━━━━━━━━━━━━\n` +
-      `🧭 <b>İşlem Yönü:</b> ${isBuy ? '🟢 BUY (LONG)' : '🔴 SELL (SHORT)'} (${newSignal.setupType})\n` +
-      `📐 <b>60m Kanal Konumu:</b> <code>Z = ${newSignal.channelZ >= 0 ? '+' : ''}${newSignal.channelZ}</code> | <b>Fitil:</b> %${newSignal.wickPct}\n` +
-      `📊 <b>EMA 60 / 200:</b> <code>$${newSignal.ema60.toFixed(2)}</code> / <code>$${newSignal.ema200.toFixed(2)}</code>\n` +
+      `🧭 <b>İşlem Yönü:</b> ${isBuy ? '🟢 BUY (LONG)' : '🔴 SELL (SHORT)'}\n` +
+      `⚙️ <b>Aktif Motor:</b> <code>${isVb ? 'VOL_BREAK (Volatilite Kırılımı)' : 'RANGE_REV (60m Kanal Dönüşü)'}</code>\n` +
+      `📊 <b>EMA 60 / 200:</b> <code>$${newSignal.ema60.toFixed(2)}</code> / <code>$${newSignal.ema200.toFixed(2)}</code> (ATR60: $${newSignal.atr60.toFixed(2)})\n` +
       `━━━━━━━━━━━━━━━━━━━━\n` +
       `💵 <b>XM Giriş Fiyatı:</b> <code>$${newSignal.entry.toFixed(2)}</code>\n` +
-      `🎯 <b>Hedef TP (+$${TP_DOLLAR.toFixed(2)}):</b> <code>$${newSignal.tp.toFixed(2)}</code>\n` +
-      `🚀 <b>Kanal Menzili (+$${newSignal.projectedMove.toFixed(2)}):</b> <code>$${newSignal.projectedTp.toFixed(2)}</code>\n` +
-      `🛑 <b>Stop-Loss (-$${SL_DOLLAR.toFixed(2)}):</b> <code>$${newSignal.sl.toFixed(2)}</code>\n` +
+      `🎯 <b>Hedef TP (+$${newSignal.tpDist.toFixed(2)}):</b> <code>$${newSignal.tp.toFixed(2)}</code>\n` +
+      `🛑 <b>İlk Stop-Loss (-$${newSignal.slDist.toFixed(2)}):</b> <code>$${newSignal.sl.toFixed(2)}</code>\n` +
+      `🔒 <b>Doğrudan MT5 Stop Çekme:</b> <code>${isVb ? '+$4.2->Giriş(+$0.3) | +$8.5->+$4.5 | +$12.5->+$8.5' : '+$4.2 Kârda -> Girişe Çeker (+$0.3)'}</code>\n` +
       `━━━━━━━━━━━━━━━━━━━━\n` +
-      `🤖 <i>XM Global MT5 köprüsü ${LOT_SIZE.toFixed(2)} Lot işledi; Kanal & Momentum kalkanı aktiftir.</i>`;
+      `🤖 <i>XM Global MT5 köprüsü ${LOT_SIZE.toFixed(2)} Lot işledi; yerel MT5 başabaş kilidi 0.5 sn hızla devrede!</i>`;
 
     await sendTelegramAlert(entryMsg);
 
     return res.status(200).json({
       success: true,
-      mode: "24H_XM_CHANNEL_SHIELD_V5_0",
+      mode: "XM_HYBRID_DIRECT_BE_V6_1",
       signal: newSignal
     });
 
