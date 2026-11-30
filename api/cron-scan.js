@@ -5,7 +5,7 @@ export const config = {
 export default async function handler(req, res) {
   try {
     // =========================================================================
-    // 0. TELEGRAM, FIREBASE & XM GLOBAL MT5 PARAMETRELERİ (V7.1 +10$->+5$ LOCK)
+    // 0. TELEGRAM, FIREBASE & XM GLOBAL MT5 PARAMETRELERİ (V7.2 +14$->+5$ LOCK)
     // =========================================================================
     const TG_BOT_TOKEN = "8682225307:AAHaa-hieKBBluU6uZ2_-OgSPxGR7OwMssE";
     const TG_CHANNEL_ID = "-1004404988937";
@@ -16,14 +16,14 @@ export default async function handler(req, res) {
     const LOT_SIZE = 0.05;                        // DENEME MODU: 0.05 LOT SABİT
     const MAX_ALLOWED_SPREAD = 0.80;              // MAKS. CANLI XM SPREAD ($0.80)
 
-    // V7.1 SAF DİP & TEPE TEYİT AVCISI PARAMETRELERİ (EMA 200 YOK!)
+    // V7.2 SAF DİP & TEPE TEYİT AVCISI PARAMETRELERİ (EMA 200 YOK!)
     const V7_MIN_WAVE = 8.00;                     // SON 120 DK MİN. DALGA BÜYÜKLÜĞÜ ($8.00 ONS)
     const V7_RSI_LOW_EXTREME = 28.0;              // 1. AYAK AŞIRI SATIM RSI(14) EŞİĞİ (<= 28)
     const V7_RSI_HIGH_EXTREME = 72.0;             // 1. AYAK AŞIRI ALIM RSI(14) EŞİĞİ (>= 72)
     const V7_MIN_RSI_DIV = 2.0;                   // 2. AYAK MİN. RSI UYUMSUZLUK FARKI (+2 PUAN)
     const V7_TP_DOLLAR = 30.00;                   // ANA DÖNÜŞ HEDEFİ (+$30.00 ONS)
     const V7_SL_DOLLAR = 6.00;                    // SIKI DİP/TEPE STOPU (-$6.00 ONS)
-    const V7_STEP_LOCKS = [[10.0, 5.0], [19.0, 12.0], [24.0, 18.0]];
+    const V7_STEP_LOCKS = [[14.0, 5.0], [19.0, 12.0], [24.0, 18.0]];
 
     const SIGNAL_COOLDOWN_MS = 10 * 60 * 1000;    // SİNYALLER ARASI 10 DK SOĞUMA
     const DOUBLE_SL_COOLDOWN_MS = 30 * 60 * 1000; // ÜST ÜSTE 2 GERÇEK SL SONRASI 30 DK MOLA
@@ -373,16 +373,16 @@ export default async function handler(req, res) {
           bid: goldData.bid,
           ask: goldData.ask,
           lotSize: LOT_SIZE,
-          mode: "XM_PURE_REVERSAL_V7_1"
+          mode: "XM_PURE_REVERSAL_V7_2"
         });
       }
     }
 
     // =========================================================================
-    // MODÜL 2: V7.1 SAF DİP & TEPE TEYİT MOTORU (GECE KORUMALI: 08:00 - 23:00)
+    // MODÜL 2: V7.2 SAF DİP & TEPE TEYİT MOTORU (GECE KORUMALI: 08:00 - 23:00)
     // =========================================================================
     if (isFridayCloseLock) {
-      return res.status(200).json({ status: "FRIDAY_CLOSE_LOCK", mode: "XM_PURE_REVERSAL_V7_1" });
+      return res.status(200).json({ status: "FRIDAY_CLOSE_LOCK", mode: "XM_PURE_REVERSAL_V7_2" });
     }
 
     const isActiveHours = (hourDec >= 8.0 && hourDec < 23.0);
@@ -390,7 +390,7 @@ export default async function handler(req, res) {
       return res.status(200).json({
         status: "NIGHT_PROTECTION_SLEEP",
         message: "Gece koruması aktif (23:00 - 08:00 kapalı).",
-        mode: "XM_PURE_REVERSAL_V7_1"
+        mode: "XM_PURE_REVERSAL_V7_2"
       });
     }
 
@@ -409,19 +409,19 @@ export default async function handler(req, res) {
       return res.status(200).json({
         status: "DOUBLE_SL_30M_COOLDOWN",
         remainingMinutes: remainMin,
-        mode: "XM_PURE_REVERSAL_V7_1"
+        mode: "XM_PURE_REVERSAL_V7_2"
       });
     }
 
     if (Date.now() - lastSignalTimestamp < SIGNAL_COOLDOWN_MS) {
-      return res.status(200).json({ status: "COOLDOWN", mode: "XM_PURE_REVERSAL_V7_1" });
+      return res.status(200).json({ status: "COOLDOWN", mode: "XM_PURE_REVERSAL_V7_2" });
     }
 
     if (goldData.spread > MAX_ALLOWED_SPREAD) {
       return res.status(200).json({
         status: "HIGH_SPREAD_FILTERED",
         spread: goldData.spread,
-        mode: "XM_PURE_REVERSAL_V7_1"
+        mode: "XM_PURE_REVERSAL_V7_2"
       });
     }
 
@@ -429,14 +429,14 @@ export default async function handler(req, res) {
     const currentCandle = candles[candles.length - 1];
     const windowSpanMs = currentCandle.time - candles[candles.length - 21].time;
     if (windowSpanMs > MAX_WINDOW_GAP_MS) {
-      return res.status(200).json({ status: "MARKET_OPEN_WARMUP", mode: "XM_PURE_REVERSAL_V7_1" });
+      return res.status(200).json({ status: "MARKET_OPEN_WARMUP", mode: "XM_PURE_REVERSAL_V7_2" });
     }
 
     // Yalnızca tamamen kapanmış mumlar üzerinden sıfır-lookahead hesaplama
     const closedCandles = candles.slice(0, candles.length - 1);
     const L = closedCandles.length - 1;
     if (L < 150) {
-      return res.status(200).json({ status: "INSUFFICIENT_HISTORY", mode: "XM_PURE_REVERSAL_V7_1" });
+      return res.status(200).json({ status: "INSUFFICIENT_HISTORY", mode: "XM_PURE_REVERSAL_V7_2" });
     }
 
     const c1 = closedCandles[L];
@@ -519,14 +519,14 @@ export default async function handler(req, res) {
 
     if (!newSignal) {
       return res.status(200).json({
-        status: "SCANNING_TOP_BOTTOM_V7_1",
+        status: "SCANNING_TOP_BOTTOM_V7_2",
         bid: goldData.bid,
         ask: goldData.ask,
         spread: goldData.spread,
         lotSize: LOT_SIZE,
         waveRange120m: parseFloat(waveRange.toFixed(2)),
         rsi14: parseFloat(rsi14Arr[L].toFixed(1)),
-        mode: "XM_PURE_REVERSAL_V7_1"
+        mode: "XM_PURE_REVERSAL_V7_2"
       });
     }
 
@@ -549,7 +549,7 @@ export default async function handler(req, res) {
     const isBuy = newSignal.direction === "BUY";
 
     const entryMsg =
-      `🏆 <b>XAUUSD (GOLD) | SAF DİP & TEPE TEYİT (V7.1)</b>\n` +
+      `🏆 <b>XAUUSD (GOLD) | SAF DİP & TEPE TEYİT (V7.2)</b>\n` +
       `━━━━━━━━━━━━━━━━━━━━\n` +
       `🧭 <b>İşlem Yönü:</b> ${isBuy ? '🟢 DİP TEYİT LONG (BUY)' : '🔴 TEPE TEYİT SHORT (SELL)'}\n` +
       `📐 <b>120m Dalga / Dip-Tepe:</b> <code>$${newSignal.waveRange.toFixed(2)}</code> | Uç: <code>$${newSignal.refExtreme.toFixed(2)}</code>\n` +
@@ -558,7 +558,7 @@ export default async function handler(req, res) {
       `💵 <b>XM Giriş Fiyatı:</b> <code>$${newSignal.entry.toFixed(2)}</code>\n` +
       `🎯 <b>Ana Dönüş TP (+$${newSignal.tpDist.toFixed(2)}):</b> <code>$${newSignal.tp.toFixed(2)}</code>\n` +
       `🛑 <b>Sıkı Dip/Tepe SL (-$${newSignal.slDist.toFixed(2)}):</b> <code>$${newSignal.sl.toFixed(2)}</code>\n` +
-      `🔒 <b>Takip Eden Stop:</b> <code>+$10➔+$5 | +$19➔+$12 | +$24➔+$18</code>\n` +
+      `🔒 <b>Takip Eden Stop:</b> <code>+$14➔+$5 | +$19➔+$12 | +$24➔+$18</code>\n` +
       `━━━━━━━━━━━━━━━━━━━━\n` +
       `🤖 <i>XM Global MT5 köprüsü ${LOT_SIZE.toFixed(2)} Lot (Deneme) işledi; 0.5 sn yerel takip devrede!</i>`;
 
@@ -566,7 +566,7 @@ export default async function handler(req, res) {
 
     return res.status(200).json({
       success: true,
-      mode: "XM_PURE_REVERSAL_V7_1",
+      mode: "XM_PURE_REVERSAL_V7_2",
       signal: newSignal
     });
 
