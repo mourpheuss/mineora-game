@@ -13,7 +13,7 @@ export default async function handler(req, res) {
     const FIREBASE_BASE_URL = "https://mineora-web-default-rtdb.firebaseio.com";
 
     const MT5_SYMBOL = "GOLD";
-    const LOT_SIZE = 0.20;                        // 0.20 LOT SABİT
+    const LOT_SIZE = 0.05;                        // 0.05 LOT SABİT
     const MAX_ALLOWED_SPREAD = 0.80;              // MAKS. CANLI XM SPREAD ($0.80)
 
     // MOTOR 1: VOL_BREAK (AKTİF VOLATİLİTE KIRILIM + DOĞRUDAN MT5 STEP-LOCK)
