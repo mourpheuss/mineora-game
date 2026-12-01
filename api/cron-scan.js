@@ -29,7 +29,7 @@ export default async function handler(req, res) {
 
     const V7_TP_DOLLAR = 30.00;                   // ANA DÖNÜŞ HEDEFİ (+$30.00 ONS)
     const V7_SL_DOLLAR = 6.00;                    // SIKI DİP/TEPE STOPU (-$6.00 ONS)
-    const V7_STEP_LOCKS = [[9.0, 3.0], [14.0, 6.0], [19.0, 12.0], [24.0, 18.0]];
+    const V7_STEP_LOCKS = [[15.0, 5.0], [22.0, 15.0]];
 
     const SIGNAL_COOLDOWN_MS = 10 * 60 * 1000;    // SİNYALLER ARASI 10 DK SOĞUMA
     const DOUBLE_SL_COOLDOWN_MS = 30 * 60 * 1000; // ÜST ÜSTE 2 GERÇEK SL SONRASI 30 DK MOLA
@@ -590,7 +590,7 @@ export default async function handler(req, res) {
       `💵 <b>XM Giriş Fiyatı:</b> <code>$${newSignal.entry.toFixed(2)}</code>\n` +
       `🎯 <b>Ana Dönüş TP (+$${newSignal.tpDist.toFixed(2)}):</b> <code>$${newSignal.tp.toFixed(2)}</code>\n` +
       `🛑 <b>Sıkı Dip/Tepe SL (-$${newSignal.slDist.toFixed(2)}):</b> <code>$${newSignal.sl.toFixed(2)}</code>\n` +
-      `🔒 <b>Takip Eden Stop:</b> <code>+$9➔+$3 | +$14➔+$6 | +$19➔+$12 | +$24➔+$18</code>\n` +
+      `🔒 <b>Takip Eden Stop:</b> <code>+$15➔+$5 | +$22➔+$15</code>\n` +
       `━━━━━━━━━━━━━━━━━━━━\n` +
       `🤖 <i>XM Global MT5 köprüsü ${LOT_SIZE.toFixed(2)} Lot işledi; 0.5 sn yerel takip devrede!</i>`;
 
