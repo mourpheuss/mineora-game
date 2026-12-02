@@ -22,7 +22,7 @@ export default async function handler(req, res) {
     const V7_RSI_HIGH_EXTREME = 72.0;             // 1. AYAK AŞIRI ALIM RSI(14) EŞİĞİ (>= 72)
     const V7_MIN_RSI_DIV = 3.0;                   // 2. AYAK MİN. NET RSI UYUMSUZLUK FARKI (+3 PUAN)
     const V7_MAX_SWEEP_UNDERCUT = 1.00;           // YENİ ÇÖKÜŞÜ ENGELLEYEN MAKS. İĞNE PAYI ($1.00)
-    const V7_STRUCT_LOOKBACK = 20;                // KALKAN 2: 20 MUMLUK GERÇEK BOYUN ÇİZGİSİ KIRILIMI
+    const V7_STRUCT_LOOKBACK = 17;                // KALKAN 2: 17 MUMLUK OPTİMUM BOYUN ÇİZGİSİ KIRILIMI
     const V7_EMA_BRAKE_PERIOD = 20;               // ŞELALE FRENİ: EMA 20
     const V7_EMA_MID_PERIOD = 50;                 // KALKAN 1 & 3: EMA 50 MERDİVEN & YÖN KİLİDİ ORTALAMASI
     const V7_EMA_MACRO_PERIOD = 200;              // KALKAN 1: EMA 200 MAKRO TREND ORTALAMASI
@@ -519,7 +519,7 @@ export default async function handler(req, res) {
     const recHigh = Math.max(...rec5Candles.map(c => c.high));
     const recRsiH = Math.max(...rec5Rsi);
 
-    // KALKAN 2: 20 MUMLUK GERÇEK BOYUN ÇİZGİSİ (YAPI) KIRILIMI
+    // KALKAN 2: 17 MUMLUK OPTİMUM BOYUN ÇİZGİSİ (YAPI) KIRILIMI
     const structCandles = closedCandles.slice(L - V7_STRUCT_LOOKBACK, L);
     const hhStruct = Math.max(...structCandles.map(c => c.high));
     const llStruct = Math.min(...structCandles.map(c => c.low));
@@ -566,8 +566,8 @@ export default async function handler(req, res) {
       const entry = isBuy ? goldData.ask : goldData.bid;
       const activeBrakeVal = isBuy ? reqLongBrakeEma : reqShortBrakeEma;
       const brakeLabel = (isBuy && bearStaircase) || (!isBuy && bullStaircase)
-        ? "EMA50 Merdiven & 20m Boyun"
-        : "EMA20 & 20m Boyun";
+        ? `EMA50 Merdiven & ${V7_STRUCT_LOOKBACK}m Boyun`
+        : `EMA20 & ${V7_STRUCT_LOOKBACK}m Boyun`;
 
       newSignal = {
         id: `gold_${Date.now()}`,
@@ -604,6 +604,7 @@ export default async function handler(req, res) {
         ask: goldData.ask,
         spread: goldData.spread,
         lotSize: LOT_SIZE,
+        structLookback: V7_STRUCT_LOOKBACK,
         waveRange120m: parseFloat(waveRange.toFixed(2)),
         ema20: parseFloat(ema20Now.toFixed(2)),
         ema50: parseFloat(ema50Now.toFixed(2)),
