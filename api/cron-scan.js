@@ -16,9 +16,9 @@ export default async function handler(req, res) {
     const LOT_SIZE = 0.50;                        // CANLI LOT: 0.50 LOT SABİT
     const MAX_ALLOWED_SPREAD = 0.80;              // MAKS. CANLI XM SPREAD ($0.80)
 
-    // V7.6 OPTİMUM (45m HAFIZA / 7m 2.AYAK) + MERDİVEN / ŞELALE KORUMA PARAMETRELERİ
+    // V7.6 OPTİMUM (38m TAZE HAFIZA / 7m 2.AYAK + 00:30-02:30 KAPANIŞ KALKANI)
     const V7_MIN_WAVE = 8.00;                     // SON 120 DK MİN. DALGA BÜYÜKLÜĞÜ ($8.00 ONS)
-    const V7_LEG1_LOOKBACK = 45;                  // 1. AYAK HAFIZA PENCERESİ (45 DK)
+    const V7_LEG1_LOOKBACK = 38;                  // 1. AYAK TAZE HAFIZA PENCERESİ (38 DK)
     const V7_REC_LOOKBACK = 7;                    // 2. AYAK OPTİMUM KIRILIM PENCERESİ (SON 7 MUM)
     const V7_RSI_LOW_EXTREME = 28.0;              // 1. AYAK AŞIRI SATIM RSI(14) EŞİĞİ (<= 28)
     const V7_RSI_HIGH_EXTREME = 72.0;             // 1. AYAK AŞIRI ALIM RSI(14) EŞİĞİ (>= 72)
@@ -42,6 +42,8 @@ export default async function handler(req, res) {
       [22.0, 15.0]                                // 3. KİLİT: +$22.00 GÖRÜLÜRSE -> +$15.00 (+$750 GARANTİ)
     ];
 
+    const DAILY_CLOSE_LOCK_START = 0.50;          // GECE 00:30 (TR) GÜNLÜK KAPANIŞ ÖNCESİ GİRİŞ KİLİDİ BAŞLANGICI
+    const DAILY_CLOSE_LOCK_END = 2.50;            // GECE 02:30 (TR) ASYA SIĞ AÇILIŞ SONRASI KİLİT BİTİŞİ
     const SIGNAL_COOLDOWN_MS = 10 * 60 * 1000;    // SİNYALLER ARASI 10 DK SOĞUMA
     const DOUBLE_SL_COOLDOWN_MS = 30 * 60 * 1000; // ÜST ÜSTE 2 GERÇEK SL SONRASI 30 DK MOLA
     const MAX_WINDOW_GAP_MS = 35 * 60 * 1000;     // AÇILIŞ GAP MUMU KORUMASI (20 TAZE MUM)
@@ -200,6 +202,7 @@ export default async function handler(req, res) {
     }
 
     const isFridayCloseLock = (dayOfWeek === 5 && hourDec >= 22.5);
+    const isDailyRolloverLock = (hourDec >= DAILY_CLOSE_LOCK_START && hourDec < DAILY_CLOSE_LOCK_END);
 
     // =========================================================================
     // 2. CANLI XM GLOBAL MT5 MUM VE FİYAT BESLEMESİ
@@ -429,10 +432,18 @@ export default async function handler(req, res) {
     }
 
     // =========================================================================
-    // MODÜL 2: V7.6 OPTİMUM (45m / 7m) DİP/TEPE MOTORU (7/24 AKTİF)
+    // MODÜL 2: V7.6 OPTİMUM (38m / 7m) DİP/TEPE MOTORU (00:30-02:30 KAPANIŞ KALKANLI)
     // =========================================================================
     if (isFridayCloseLock) {
       return res.status(200).json({ status: "FRIDAY_CLOSE_LOCK", mode: "XM_GUARDED_REVERSAL_V7_6_OPT" });
+    }
+
+    if (isDailyRolloverLock) {
+      return res.status(200).json({
+        status: "DAILY_CLOSE_ROLLOVER_LOCK",
+        windowTr: "00:30-02:30",
+        mode: "XM_GUARDED_REVERSAL_V7_6_OPT"
+      });
     }
 
     const closedSorted = Object.values(goldSignals)
@@ -532,7 +543,7 @@ export default async function handler(req, res) {
     const lo120 = Math.min(...slice120.map(c => c.low));
     const waveRange = hi120 - lo120;
 
-    // 1. Ayak: 8 ile 45 mum önceki ilk aşırı dip/tepe ve RSI(14) izi (45m Hafıza)
+    // 1. Ayak: 8 ile 38 mum önceki ilk aşırı dip/tepe ve RSI(14) izi (38m Taze Hafıza)
     const prevLeg1Candles = closedCandles.slice(L - V7_LEG1_LOOKBACK, L - V7_REC_LOOKBACK);
     const prevLeg1Rsi = rsi14Arr.slice(L - V7_LEG1_LOOKBACK, L - V7_REC_LOOKBACK);
     const prevDipLow = Math.min(...prevLeg1Candles.map(c => c.low));
@@ -669,7 +680,7 @@ export default async function handler(req, res) {
     const isBuy = newSignal.direction === "BUY";
 
     const entryMsg =
-      `🏆 <b>XAUUSD (GOLD) | OPTİMUM DÖNÜŞ MOTORU (V7.6 - 45m/7m)</b>\n` +
+      `🏆 <b>XAUUSD (GOLD) | OPTİMUM DÖNÜŞ MOTORU (V7.6 - ${V7_LEG1_LOOKBACK}m/${V7_REC_LOOKBACK}m)</b>\n` +
       `━━━━━━━━━━━━━━━━━━━━\n` +
       `🧭 <b>İşlem Yönü:</b> ${isBuy ? '🟢 DİP TEYİT LONG (BUY)' : '🔴 TEPE TEYİT SHORT (SELL)'}\n` +
       `📐 <b>120m Dalga / Uç:</b> <code>$${newSignal.waveRange.toFixed(2)}</code> | Uç: <code>$${newSignal.refExtreme.toFixed(2)}</code>\n` +
