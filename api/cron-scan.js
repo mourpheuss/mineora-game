@@ -443,7 +443,7 @@ export default async function handler(req, res) {
     // =========================================================================
     // MODÜL 2: ÜÇLÜ MOTOR TARAMA (HIZLI TEK SEFERLİK KONTROL - SIFIR GECİKME)
     // =========================================================================
-    if (dayOfWeek === 5 && hourDec >= 22.5) {
+    if (dayOfWeek === 5 && hourDec >= 24.0) {
       return res.status(200).json({ status: "FRIDAY_CLOSE_LOCK", mode: "XM_TRIPLE_ENGINE_V7_8_8_TIME45" });
     }
 
