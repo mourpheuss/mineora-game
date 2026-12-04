@@ -5,7 +5,7 @@ export const config = {
 export default async function handler(req, res) {
   try {
     // =========================================================================
-    // 0. TELEGRAM, FIREBASE & XM GLOBAL MT5 PARAMETRELERİ (V7.8.7 VPS DIRECT)
+    // 0. TELEGRAM, FIREBASE & XM GLOBAL MT5 PARAMETRELERİ (V7.8.8 45M TIME-EXIT)
     // =========================================================================
     const TG_BOT_TOKEN = "8682225307:AAHaa-hieKBBluU6uZ2_-OgSPxGR7OwMssE";
     const TG_CHANNEL_ID = "-1004404988937";
@@ -60,10 +60,12 @@ export default async function handler(req, res) {
     const MODC_MAX_ENTRY_RSI_LONG = 65.0;         // TEPEDEN LONG ENGELİ: GİRİŞ MUMU RSI <= 65.0 OLMALI
     const MODC_MIN_ENTRY_RSI_SHORT = 35.0;        // DİPTEN SHORT ENGELİ: GİRİŞ MUMU RSI >= 35.0 OLMALI
 
-    // SABİT TEK HEDEF (+$11.00 TP = +$550) VE SIKI STOP (-$6.00 SL = -$300) SİSTEMİ
+    // SABİT TEK HEDEF (+$11.00 TP), SIKI STOP (-$6.00 SL) & 45 DK ZAMAN AŞIMI
     const V7_TP_DOLLAR = 11.00;                   // SABİT TEK HEDEF (+$11.00 ONS = +$550 @ 0.50 LOT)
     const V7_SL_DOLLAR = 6.00;                    // SIKI DİP/TEPE STOPU (-$6.00 ONS = -$300 @ 0.50 LOT)
     const V7_STEP_LOCKS = [];                     // KADEMELİ STOP KAPALI: DOĞRUDAN +$11.00 NET TP ALINIR
+    const MAX_HOLD_MINUTES = 45;                  // 45 DK İÇİNDE TP/SL OLMAZSA PİYASA FİYATINDAN KAPAT
+    const MAX_HOLD_MS = MAX_HOLD_MINUTES * 60 * 1000;
     const LIVE_TICK_TOLERANCE = 0.25;             // MUM KAPANIŞINDAN SONRAKİ ANLIK 25 SENTLİK TİTREME PAYI
 
     const DAILY_CLOSE_LOCK_START = 0.50;          // GECE 00:30 (TR) GÜNLÜK KAPANIŞ ÖNCESİ GİRİŞ KİLİDİ BAŞLANGICI
@@ -159,7 +161,7 @@ export default async function handler(req, res) {
     const hourDec = hourUtc3 + minUtc3 / 60;
 
     // =========================================================================
-    // 1. GECE 00:00 GÜNLÜK ÖZET RAPORU
+    // 1. GECE 00:00 GÜNLÜK ÖZET RAPORU (TP + SL + 45DK ZAMAN ÇIKIŞI DAHİL)
     // =========================================================================
     if (hourUtc3 === 0 && minUtc3 <= 5) {
       const yesterdayUtc3 = getTurkeyDateObj(Date.now() - 12 * 3600 * 1000);
@@ -184,6 +186,7 @@ export default async function handler(req, res) {
 
         let tpCount = 0;
         let slCount = 0;
+        let timeExitCount = 0;
         let openCount = 0;
         let totalDollarMove = 0;
         let totalNetUsd = 0;
@@ -191,31 +194,39 @@ export default async function handler(req, res) {
         for (const s of daySignals) {
           const sigLot = s.lotSize || LOT_SIZE;
           const move = Number(s.realizedDollar || 0);
+          const usdVal = s.realizedUsd !== undefined ? Number(s.realizedUsd) : (move * sigLot * 100);
+
           if (s.status === 'TP_HIT') {
             tpCount++;
             totalDollarMove += move;
-            totalNetUsd += move * sigLot * 100;
+            totalNetUsd += usdVal;
           } else if (s.status === 'SL_HIT') {
             slCount++;
             totalDollarMove += move;
-            totalNetUsd += move * sigLot * 100;
+            totalNetUsd += usdVal;
+          } else if (s.status === 'TIME_EXIT') {
+            timeExitCount++;
+            totalDollarMove += move;
+            totalNetUsd += usdVal;
           } else if (s.status === 'OPEN') {
             openCount++;
           }
         }
 
-        const totalClosed = tpCount + slCount;
-        const winRate = totalClosed > 0 ? Math.round((tpCount / totalClosed) * 100) : 0;
+        const totalClosed = tpCount + slCount + timeExitCount;
+        const winCountAll = daySignals.filter(s => (s.status === 'TP_HIT' || s.status === 'TIME_EXIT') && Number(s.realizedDollar || 0) >= 0).length;
+        const winRate = totalClosed > 0 ? Math.round((winCountAll / totalClosed) * 100) : 0;
         const signPrefix = totalDollarMove >= 0 ? "+" : "";
 
         const summaryMsg =
           `📊 <b>GÜNLÜK XAUUSD SİNYAL ÖZETİ (${reportDateKey})</b>\n` +
           `━━━━━━━━━━━━━━━━━━━━\n` +
           `📌 <b>Toplam İşlenen Sinyal:</b> ${daySignals.length} Adet\n` +
-          `🎯 <b>Sabit TP (+$11) Kapanışı:</b> ${tpCount} Adet\n` +
+          `🎯 <b>Kârlı / TP Kapanışı:</b> ${tpCount} Adet\n` +
+          `⏱️ <b>45 Dk Süre Kapanışı:</b> ${timeExitCount} Adet\n` +
           `🛑 <b>Stop-Loss (SL):</b> ${slCount} Adet\n` +
           `⏳ <b>Açık Kalan:</b> ${openCount} Adet\n` +
-          `📈 <b>Başarı Oranı:</b> %${winRate}\n` +
+          `📈 <b>Pozitif Kapanış Oranı:</b> %${winRate}\n` +
           `━━━━━━━━━━━━━━━━━━━━\n` +
           `💰 <b>Net Ons Hareketi:</b> <b>${signPrefix}$${totalDollarMove.toFixed(2)}</b>\n` +
           `💵 <b>Net Kasa Karşılığı:</b> <b>${totalNetUsd >= 0 ? '+' : ''}$${totalNetUsd.toFixed(2)}</b>`;
@@ -272,7 +283,7 @@ export default async function handler(req, res) {
     const lastScannedBarTs = Number(await lbRes.json()) || 0;
 
     // =========================================================================
-    // MODÜL 1: AÇIK POZİSYON KONTROLÜ VE TELEGRAM KAPANIŞ BİLDİRİMİ
+    // MODÜL 1: AÇIK POZİSYON KONTROLÜ (TP / SL / 45 DK SÜRE KAPANIŞI)
     // =========================================================================
     let openCount = 0;
 
@@ -301,9 +312,13 @@ export default async function handler(req, res) {
 
       const activeSlPrice = Number(sig.mt5SlPrice || sig.sl);
       const targetTp = Number(sig.tpDist || Math.abs(sig.tp - sig.entry));
-      const currentSlHit = isBuy ? (goldData.bid <= activeSlPrice - 0.35) : (goldData.ask >= activeSlPrice + 0.35);
+      const maxHoldMs = Number(sig.maxHoldMinutes || MAX_HOLD_MINUTES) * 60 * 1000;
+      const openElapsedMs = Date.now() - Number(sig.mt5OpenedAt || sig.createdAt || Date.now());
 
+      const currentSlHit = isBuy ? (goldData.bid <= activeSlPrice - 0.35) : (goldData.ask >= activeSlPrice + 0.35);
       const isClosedOnMt5 = sig.mt5Closed === true;
+      const isTimeExitOnMt5 = (sig.mt5CloseReason === 'TIME_LIMIT_45M') || (!isExecutedOnMt5 && openElapsedMs >= maxHoldMs) || (isExecutedOnMt5 && openElapsedMs >= maxHoldMs + 20000);
+
       const realizedMove = isClosedOnMt5 && sig.mt5RealizedDollar !== undefined
         ? Number(sig.mt5RealizedDollar)
         : diffDollar;
@@ -311,16 +326,50 @@ export default async function handler(req, res) {
         ? Number(sig.mt5ClosePrice)
         : closeCheckPrice;
 
+      // A) 45 DAKİKA SÜRE DOLUMU KAPANIŞI (YÖN KİLİDİ VEYA ÇİFT SL CEZASI TETİKLEMEZ)
+      if ((isClosedOnMt5 && sig.mt5CloseReason === 'TIME_LIMIT_45M') || (!isClosedOnMt5 && isTimeExitOnMt5)) {
+        const closedAtNow = Date.now();
+        const cleanRealized = parseFloat(realizedMove.toFixed(2));
+        const usedLot = sig.lotSize || LOT_SIZE;
+        const rawUsd = sig.mt5ProfitUsd !== undefined
+          ? Number(sig.mt5ProfitUsd)
+          : (cleanRealized * usedLot * 100);
+        const signMove = cleanRealized >= 0 ? "+" : "-";
+        const signUsd = rawUsd >= 0 ? "+$" : "-$";
+        const holdMin = Number(sig.maxHoldMinutes || MAX_HOLD_MINUTES);
+
+        const timeMsg =
+          `⏱️ <b>XAUUSD (GOLD) | ${holdMin} DK SÜRE DOLUMU KAPANIŞI</b>\n` +
+          `━━━━━━━━━━━━━━━━━━━━\n` +
+          `🧭 <b>İşlem:</b> ${isBuy ? '🟢 LONG' : '🔴 SHORT'} (${sig.setupType || 'V7_8_8_TP11'})\n` +
+          `💵 <b>XM Giriş:</b> <code>$${entryRef.toFixed(2)}</code> | <b>Çıkış:</b> <code>$${finalExitPrice.toFixed(2)}</code>\n` +
+          `💰 <b>Sonuç:</b> <b>${signMove}$${Math.abs(cleanRealized).toFixed(2)} Ons</b> (${usedLot.toFixed(2)} Lot: <b>${signUsd}${Math.abs(rawUsd).toFixed(2)}</b>)`;
+
+        await sendTelegramAlert(timeMsg);
+        await patchFirebaseSignal(sigKey, {
+          status: 'TIME_EXIT',
+          forceCloseReason: 'TIME_LIMIT_45M',
+          exitPrice: finalExitPrice,
+          closedAt: closedAtNow,
+          realizedDollar: cleanRealized,
+          realizedUsd: parseFloat(rawUsd.toFixed(2))
+        });
+        sig.status = 'TIME_EXIT';
+        openCount--;
+        continue;
+      }
+
       const fallbackTpHit = !isExecutedOnMt5 ? (diffDollar >= targetTp) : (diffDollar >= targetTp + 0.35);
       const fallbackSlHit = !isExecutedOnMt5 ? (isBuy ? goldData.bid <= activeSlPrice : goldData.ask >= activeSlPrice) : currentSlHit;
 
+      // B) KÂRLI / TP KAPANIŞI
       if ((isClosedOnMt5 && realizedMove >= -0.05) || (fallbackTpHit && realizedMove >= 0) || (fallbackSlHit && realizedMove >= 0)) {
         const closedAtNow = Date.now();
         const cleanRealized = parseFloat(realizedMove.toFixed(2));
         const usedLot = sig.lotSize || LOT_SIZE;
-        const estNetUsd = sig.mt5ProfitUsd !== undefined
-          ? Number(sig.mt5ProfitUsd).toFixed(2)
-          : (cleanRealized * usedLot * 100).toFixed(2);
+        const rawUsd = sig.mt5ProfitUsd !== undefined
+          ? Number(sig.mt5ProfitUsd)
+          : (cleanRealized * usedLot * 100);
 
         let tpLabel = `TEK HEDEF (TP +$${targetTp.toFixed(0)}) GELDİ 🎯`;
         if (cleanRealized < targetTp - 0.80) {
@@ -330,45 +379,52 @@ export default async function handler(req, res) {
         const tpMsg =
           `🎯 <b>XAUUSD (GOLD) | ${tpLabel}</b>\n` +
           `━━━━━━━━━━━━━━━━━━━━\n` +
-          `🧭 <b>İşlem:</b> ${isBuy ? '🟢 LONG' : '🔴 SHORT'} (${sig.setupType || 'V7_8_7_TP11'})\n` +
+          `🧭 <b>İşlem:</b> ${isBuy ? '🟢 LONG' : '🔴 SHORT'} (${sig.setupType || 'V7_8_8_TP11'})\n` +
           `💵 <b>XM Giriş:</b> <code>$${entryRef.toFixed(2)}</code> | <b>Çıkış:</b> <code>$${finalExitPrice.toFixed(2)}</code>\n` +
-          `💰 <b>Sonuç:</b> <b>+${cleanRealized.toFixed(2)}$ Ons</b> (${usedLot.toFixed(2)} Lot: <b>+$${estNetUsd}</b>)`;
+          `💰 <b>Sonuç:</b> <b>+${cleanRealized.toFixed(2)}$ Ons</b> (${usedLot.toFixed(2)} Lot: <b>+$${rawUsd.toFixed(2)}</b>)`;
 
         await sendTelegramAlert(tpMsg);
         await patchFirebaseSignal(sigKey, {
           status: 'TP_HIT',
           exitPrice: finalExitPrice,
           closedAt: closedAtNow,
-          realizedDollar: cleanRealized
+          realizedDollar: cleanRealized,
+          realizedUsd: parseFloat(rawUsd.toFixed(2))
         });
         sig.status = 'TP_HIT';
         openCount--;
         continue;
       }
 
+      // C) GERÇEK STOP-LOSS VEYA MANUEL ZARAR KAPANIŞI
       if ((isClosedOnMt5 && realizedMove < -0.05) || (fallbackSlHit && realizedMove < -0.05)) {
         const closedAtNow = Date.now();
         const cleanRealized = parseFloat(realizedMove.toFixed(2));
         const usedLot = sig.lotSize || LOT_SIZE;
-        const estLossUsd = sig.mt5ProfitUsd !== undefined
-          ? Math.abs(Number(sig.mt5ProfitUsd)).toFixed(2)
-          : Math.abs(cleanRealized * usedLot * 100).toFixed(2);
+        const rawUsd = sig.mt5ProfitUsd !== undefined
+          ? Number(sig.mt5ProfitUsd)
+          : (cleanRealized * usedLot * 100);
+        const targetSlDist = Number(sig.slDist || V7_SL_DOLLAR);
+        const isFullSl = Math.abs(cleanRealized) >= (targetSlDist - 1.20);
+        const finalStatus = isFullSl ? 'SL_HIT' : 'TIME_EXIT';
 
+        const slTitle = isFullSl ? "SIKI STOP KAPANIŞI" : "MANUEL / KISMİ ZARAR KAPANIŞI";
         const slMsg =
-          `🛑 <b>XAUUSD (GOLD) | SIKI STOP KAPANIŞI</b>\n` +
+          `🛑 <b>XAUUSD (GOLD) | ${slTitle}</b>\n` +
           `━━━━━━━━━━━━━━━━━━━━\n` +
-          `🧭 <b>İşlem:</b> ${isBuy ? '🟢 LONG' : '🔴 SHORT'} (${sig.setupType || 'V7_8_7_TP11'})\n` +
+          `🧭 <b>İşlem:</b> ${isBuy ? '🟢 LONG' : '🔴 SHORT'} (${sig.setupType || 'V7_8_8_TP11'})\n` +
           `💵 <b>XM Giriş:</b> <code>$${entryRef.toFixed(2)}</code> | <b>Çıkış:</b> <code>$${finalExitPrice.toFixed(2)}</code>\n` +
-          `💸 <b>Zarar:</b> <b>-$${Math.abs(cleanRealized).toFixed(2)} Ons</b> (${usedLot.toFixed(2)} Lot: <b>-$${estLossUsd}</b>)`;
+          `💸 <b>Zarar:</b> <b>-$${Math.abs(cleanRealized).toFixed(2)} Ons</b> (${usedLot.toFixed(2)} Lot: <b>-$${Math.abs(rawUsd).toFixed(2)}</b>)`;
 
         await sendTelegramAlert(slMsg);
         await patchFirebaseSignal(sigKey, {
-          status: 'SL_HIT',
+          status: finalStatus,
           exitPrice: finalExitPrice,
           closedAt: closedAtNow,
-          realizedDollar: cleanRealized
+          realizedDollar: cleanRealized,
+          realizedUsd: parseFloat(rawUsd.toFixed(2))
         });
-        sig.status = 'SL_HIT';
+        sig.status = finalStatus;
         openCount--;
       }
     }
@@ -379,7 +435,8 @@ export default async function handler(req, res) {
         bid: goldData.bid,
         ask: goldData.ask,
         lotSize: LOT_SIZE,
-        mode: "XM_TRIPLE_ENGINE_V7_8_7_VPS_DIRECT"
+        maxHoldMinutes: MAX_HOLD_MINUTES,
+        mode: "XM_TRIPLE_ENGINE_V7_8_8_TIME45"
       });
     }
 
@@ -387,17 +444,18 @@ export default async function handler(req, res) {
     // MODÜL 2: ÜÇLÜ MOTOR TARAMA (HIZLI TEK SEFERLİK KONTROL - SIFIR GECİKME)
     // =========================================================================
     if (dayOfWeek === 5 && hourDec >= 22.5) {
-      return res.status(200).json({ status: "FRIDAY_CLOSE_LOCK", mode: "XM_TRIPLE_ENGINE_V7_8_7_VPS_DIRECT" });
+      return res.status(200).json({ status: "FRIDAY_CLOSE_LOCK", mode: "XM_TRIPLE_ENGINE_V7_8_8_TIME45" });
     }
 
     if (hourDec >= DAILY_CLOSE_LOCK_START && hourDec < DAILY_CLOSE_LOCK_END) {
       return res.status(200).json({
         status: "DAILY_CLOSE_ROLLOVER_LOCK",
         windowTr: "00:30-02:30",
-        mode: "XM_TRIPLE_ENGINE_V7_8_7_VPS_DIRECT"
+        mode: "XM_TRIPLE_ENGINE_V7_8_8_TIME45"
       });
     }
 
+    // Yalnızca gerçek TP_HIT ve SL_HIT işlemleri yön kilidi / çift SL molasında dikkate alınır
     const closedSorted = Object.values(goldSignals)
       .filter(s => s && (s.status === 'TP_HIT' || s.status === 'SL_HIT') && s.closedAt)
       .sort((a, b) => b.closedAt - a.closedAt);
@@ -412,32 +470,32 @@ export default async function handler(req, res) {
       return res.status(200).json({
         status: "DOUBLE_SL_30M_COOLDOWN",
         remainingMinutes: remainMin,
-        mode: "XM_TRIPLE_ENGINE_V7_8_7_VPS_DIRECT"
+        mode: "XM_TRIPLE_ENGINE_V7_8_8_TIME45"
       });
     }
 
     if (Date.now() - lastSignalTimestamp < SIGNAL_COOLDOWN_MS) {
-      return res.status(200).json({ status: "COOLDOWN", mode: "XM_TRIPLE_ENGINE_V7_8_7_VPS_DIRECT" });
+      return res.status(200).json({ status: "COOLDOWN", mode: "XM_TRIPLE_ENGINE_V7_8_8_TIME45" });
     }
 
     if (goldData.spread > MAX_ALLOWED_SPREAD) {
       return res.status(200).json({
         status: "HIGH_SPREAD_FILTERED",
         spread: goldData.spread,
-        mode: "XM_TRIPLE_ENGINE_V7_8_7_VPS_DIRECT"
+        mode: "XM_TRIPLE_ENGINE_V7_8_8_TIME45"
       });
     }
 
     const currentCandle = candles[candles.length - 1];
     const windowSpanMs = currentCandle.time - candles[candles.length - 21].time;
     if (windowSpanMs > MAX_WINDOW_GAP_MS) {
-      return res.status(200).json({ status: "MARKET_OPEN_WARMUP", mode: "XM_TRIPLE_ENGINE_V7_8_7_VPS_DIRECT" });
+      return res.status(200).json({ status: "MARKET_OPEN_WARMUP", mode: "XM_TRIPLE_ENGINE_V7_8_8_TIME45" });
     }
 
     const closedCandles = candles.slice(0, candles.length - 1);
     const L = closedCandles.length - 1;
     if (L < 200) {
-      return res.status(200).json({ status: "INSUFFICIENT_HISTORY", mode: "XM_TRIPLE_ENGINE_V7_8_7_VPS_DIRECT" });
+      return res.status(200).json({ status: "INSUFFICIENT_HISTORY", mode: "XM_TRIPLE_ENGINE_V7_8_8_TIME45" });
     }
 
     const c1 = closedCandles[L];
@@ -671,7 +729,6 @@ export default async function handler(req, res) {
       (bodySize >= MODC_MIN_CONFIRM_BODY) &&
       (goldData.bid <= modCDnEmaReq + LIVE_TICK_TOLERANCE);
 
-    // Kapanmış mum tarandı olarak işaretlenir (aynı mum iki kez tetiklenmez, hiçbir mum atlanmaz)
     if (c1.time > lastScannedBarTs) {
       await fetch(`${FIREBASE_BASE_URL}/last_scanned_closed_bar_ts.json`, {
         method: 'PUT',
@@ -685,13 +742,14 @@ export default async function handler(req, res) {
 
     if (!anyDipConfirmed && !anyTopConfirmed) {
       return res.status(200).json({
-        status: "SCANNING_TRIPLE_ENGINE_V7_8_7_DIRECT",
+        status: "SCANNING_TRIPLE_ENGINE_V7_8_8_TIME45",
         bid: goldData.bid,
         ask: goldData.ask,
         spread: goldData.spread,
         lotSize: LOT_SIZE,
         tpDollar: V7_TP_DOLLAR,
         slDollar: V7_SL_DOLLAR,
+        maxHoldMinutes: MAX_HOLD_MINUTES,
         lastClosedBarTime: c1.time,
         moduleA: `${V7_LEG1_LOOKBACK}m/${V7_REC_LOOKBACK}m Twin`,
         moduleB: `${MODB_LEG1_LOOKBACK}m/${MODB_COIL_LEN}m ActiveCoil`,
@@ -706,7 +764,7 @@ export default async function handler(req, res) {
         buyDirLockedBySl,
         sellDirLockedBySl,
         rsi14: parseFloat(rsi14Arr[L].toFixed(1)),
-        mode: "XM_TRIPLE_ENGINE_V7_8_7_VPS_DIRECT"
+        mode: "XM_TRIPLE_ENGINE_V7_8_8_TIME45"
       });
     }
 
@@ -765,6 +823,7 @@ export default async function handler(req, res) {
       tp: parseFloat((isBuy ? entry + V7_TP_DOLLAR : entry - V7_TP_DOLLAR).toFixed(2)),
       sl: parseFloat((isBuy ? entry - V7_SL_DOLLAR : entry + V7_SL_DOLLAR).toFixed(2)),
       stepLocks: V7_STEP_LOCKS,
+      maxHoldMinutes: MAX_HOLD_MINUTES,
       waveRange: parseFloat(waveRange.toFixed(2)),
       ema20: parseFloat(ema20Now.toFixed(2)),
       ema50: parseFloat(ema50Now.toFixed(2)),
@@ -819,14 +878,15 @@ export default async function handler(req, res) {
       `💵 <b>XM Giriş Fiyatı:</b> <code>$${newSignal.entry.toFixed(2)}</code>\n` +
       `🎯 <b>Sabit Tek TP (+$${newSignal.tpDist.toFixed(2)}):</b> <code>$${newSignal.tp.toFixed(2)}</code> (+$${expectedWinUsd})\n` +
       `🛑 <b>Sıkı Dip/Tepe SL (-$${newSignal.slDist.toFixed(2)}):</b> <code>$${newSignal.sl.toFixed(2)}</code> (-$${expectedSlUsd})\n` +
+      `⏱️ <b>Azami Süre Kilidi:</b> <code>${MAX_HOLD_MINUTES} Dakika</code>\n` +
       `━━━━━━━━━━━━━━━━━━━━\n` +
-      `🤖 <i>XM Global MT5 köprüsü ${LOT_SIZE.toFixed(2)} Lot işledi; sabit +$11 TP / -$6 SL devrede!</i>`;
+      `🤖 <i>XM Global MT5 köprüsü ${LOT_SIZE.toFixed(2)} Lot işledi; +$11 TP / -$6 SL / ${MAX_HOLD_MINUTES}dk süre devrede!</i>`;
 
     await sendTelegramAlert(entryMsg);
 
     return res.status(200).json({
       success: true,
-      mode: "XM_TRIPLE_ENGINE_V7_8_7_VPS_DIRECT",
+      mode: "XM_TRIPLE_ENGINE_V7_8_8_TIME45",
       signal: newSignal
     });
 
