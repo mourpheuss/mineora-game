@@ -32,7 +32,6 @@ export default async function handler(req, res) {
     const V7_STAIR_SLOPE_30M = 2.50;              // SON 30 DK EMA 200 MERDİVEN EĞİM EŞİĞİ ($2.50 ONS)
     const V7_MAX_EMA_SLOPE_10M = 3.50;            // SON 10 DK DİK ŞELALE EĞİM LİMİTİ ($3.50)
     const V7_MIN_CONFIRM_BODY = 0.60;             // TEYİT MUMU MİN. DOLU GÖVDE ($0.60 ONS)
-    const V7_MAX_CONFIRM_BODY = 3.50;             // TEPEDEN DEV MUM KOVALAMA ENGELİ (MAKS. $3.50)
 
     // MERDİVEN BASAMAK DESTEĞİ (TREND İÇİ EMA 50 TABAN KALKIŞI)
     const STAIR_STEP_ENABLED = true;              // MERDİVEN BASAMAK AVCISI AKTİF
@@ -40,11 +39,12 @@ export default async function handler(req, res) {
     const STAIR_MIN_IMPULSE_45M = 14.00;          // SON 45 DK MİN. ÖN DİREK DALGASI ($14.00)
     const STAIR_MAX_BOX_HEIGHT = 6.50;            // SON 8 MUM MAKS. BASAMAK KUTU YÜKSEKLİĞİ ($6.50)
 
-    // V7.4 PRO HEDEF, STOP & KADEMELİ KÂR KİLİDİ (+$9 BAŞABAŞ + +$15->+$5 + +$22->+$15)
+    // ORİJİNAL V7.4 HEDEF, STOP & KADEMELİ KÂR KİLİDİ (45 DK ZORUNLU ÇIKIŞ KAPALI)
     const V7_TP_DOLLAR = 30.00;                   // ANA DÖNÜŞ HEDEFİ (+$30.00 ONS = +$1.500 @ 0.50 LOT)
     const V7_SL_DOLLAR = 6.00;                    // SIKI DİP/TEPE STOPU (-$6.00 ONS = -$300 @ 0.50 LOT)
-    const V7_STEP_LOCKS = [[9.0, 0.5], [15.0, 5.0], [22.0, 15.0]];
-    const MAX_HOLD_MINUTES = 45;                  // 45 DK İÇİNDE TP/SL OLMAZSA PİYASA FİYATINDAN KAPAT
+    const V7_STEP_LOCKS = [[15.0, 5.0], [22.0, 15.0]];
+    const USE_TIME_EXIT = false;                  // 45 DK SÜRE ÇIKIŞI KAPALI (TP / KİLİT SÜRÜŞÜ AKTİF)
+    const MAX_HOLD_MINUTES = 9999;                // SÜRE ZORLAMASI DEVRE DIŞI
     const LIVE_TICK_TOLERANCE = 0.25;             // MUM KAPANIŞINDAN SONRAKİ ANLIK 25 SENTLİK TİTREME PAYI
 
     const SIGNAL_COOLDOWN_MS = 10 * 60 * 1000;    // SİNYALLER ARASI 10 DK SOĞUMA
@@ -134,7 +134,7 @@ export default async function handler(req, res) {
     const hourDec = hourUtc3 + minUtc3 / 60;
 
     // =========================================================================
-    // 1. GECE 00:00 GÜNLÜK ÖZET RAPORU (TP + KİLİT + SL + 45DK SÜRE DAHİL)
+    // 1. GECE 00:00 GÜNLÜK ÖZET RAPORU
     // =========================================================================
     if (hourUtc3 === 0 && minUtc3 <= 5) {
       const yesterdayUtc3 = getTurkeyDateObj(Date.now() - 12 * 3600 * 1000);
@@ -196,7 +196,6 @@ export default async function handler(req, res) {
           `━━━━━━━━━━━━━━━━━━━━\n` +
           `📌 <b>Toplam İşlenen Sinyal:</b> ${daySignals.length} Adet\n` +
           `🎯 <b>Kârlı / Kilit Kapanışı:</b> ${tpCount} Adet\n` +
-          `⏱️ <b>45 Dk Süre Kapanışı:</b> ${timeExitCount} Adet\n` +
           `🛑 <b>Stop-Loss (SL):</b> ${slCount} Adet\n` +
           `⏳ <b>Açık Kalan:</b> ${openCount} Adet\n` +
           `📈 <b>Pozitif Kapanış Oranı:</b> %${winRate}\n` +
@@ -256,7 +255,7 @@ export default async function handler(req, res) {
     const lastScannedBarTs = Number(await lbRes.json()) || 0;
 
     // =========================================================================
-    // MODÜL 1: AÇIK POZİSYON KONTROLÜ (TP / KADEMELİ KİLİT / SL / 45 DK SÜRE)
+    // MODÜL 1: AÇIK POZİSYON KONTROLÜ (TP / KADEMELİ KİLİT / SL)
     // =========================================================================
     let openCount = 0;
 
@@ -290,7 +289,7 @@ export default async function handler(req, res) {
 
       const currentSlHit = isBuy ? (goldData.bid <= activeSlPrice - 0.35) : (goldData.ask >= activeSlPrice + 0.35);
       const isClosedOnMt5 = sig.mt5Closed === true;
-      const isTimeExitOnMt5 = (sig.mt5CloseReason === 'TIME_LIMIT_45M') || (!isExecutedOnMt5 && openElapsedMs >= maxHoldMs) || (isExecutedOnMt5 && openElapsedMs >= maxHoldMs + 20000);
+      const isTimeExitOnMt5 = USE_TIME_EXIT && ((sig.mt5CloseReason === 'TIME_LIMIT_45M') || (!isExecutedOnMt5 && openElapsedMs >= maxHoldMs) || (isExecutedOnMt5 && openElapsedMs >= maxHoldMs + 20000));
 
       const realizedMove = isClosedOnMt5 && sig.mt5RealizedDollar !== undefined
         ? Number(sig.mt5RealizedDollar)
@@ -299,7 +298,6 @@ export default async function handler(req, res) {
         ? Number(sig.mt5ClosePrice)
         : closeCheckPrice;
 
-      // A) 45 DAKİKA SÜRE DOLUMU KAPANIŞI
       if ((isClosedOnMt5 && sig.mt5CloseReason === 'TIME_LIMIT_45M') || (!isClosedOnMt5 && isTimeExitOnMt5)) {
         const closedAtNow = Date.now();
         const cleanRealized = parseFloat(realizedMove.toFixed(2));
@@ -309,10 +307,9 @@ export default async function handler(req, res) {
           : (cleanRealized * usedLot * 100);
         const signMove = cleanRealized >= 0 ? "+" : "-";
         const signUsd = rawUsd >= 0 ? "+$" : "-$";
-        const holdMin = Number(sig.maxHoldMinutes || MAX_HOLD_MINUTES);
 
         const timeMsg =
-          `⏱️ <b>XAUUSD (GOLD) | ${holdMin} DK SÜRE DOLUMU KAPANIŞI</b>\n` +
+          `⏱️ <b>XAUUSD (GOLD) | SÜRE DOLUMU KAPANIŞI</b>\n` +
           `━━━━━━━━━━━━━━━━━━━━\n` +
           `🧭 <b>İşlem:</b> ${isBuy ? '🟢 LONG' : '🔴 SHORT'} (${sig.setupType || 'V7_4_PRO'})\n` +
           `💵 <b>XM Giriş:</b> <code>$${entryRef.toFixed(2)}</code> | <b>Çıkış:</b> <code>$${finalExitPrice.toFixed(2)}</code>\n` +
@@ -335,7 +332,7 @@ export default async function handler(req, res) {
       const fallbackTpHit = !isExecutedOnMt5 ? (diffDollar >= targetTp) : (diffDollar >= targetTp + 0.35);
       const fallbackSlHit = !isExecutedOnMt5 ? (isBuy ? goldData.bid <= activeSlPrice : goldData.ask >= activeSlPrice) : currentSlHit;
 
-      // B) TAM TP VEYA KADEMELİ KÂR KİLİDİ KAPANIŞI
+      // TAM TP VEYA KADEMELİ KÂR KİLİDİ KAPANIŞI
       if ((isClosedOnMt5 && realizedMove >= -0.05) || (fallbackTpHit && realizedMove >= 0) || (fallbackSlHit && realizedMove >= 0)) {
         const closedAtNow = Date.now();
         const cleanRealized = parseFloat(realizedMove.toFixed(2));
@@ -369,7 +366,7 @@ export default async function handler(req, res) {
         continue;
       }
 
-      // C) GERÇEK STOP-LOSS VEYA MANUEL ZARAR KAPANIŞI
+      // GERÇEK STOP-LOSS VEYA MANUEL ZARAR KAPANIŞI
       if ((isClosedOnMt5 && realizedMove < -0.05) || (fallbackSlHit && realizedMove < -0.05)) {
         const closedAtNow = Date.now();
         const cleanRealized = parseFloat(realizedMove.toFixed(2));
@@ -408,8 +405,7 @@ export default async function handler(req, res) {
         bid: goldData.bid,
         ask: goldData.ask,
         lotSize: LOT_SIZE,
-        maxHoldMinutes: MAX_HOLD_MINUTES,
-        mode: "XM_V7_4_PRO_GUARDED"
+        mode: "XM_V7_4_PRO_ORIGINAL_LOCK"
       });
     }
 
@@ -417,7 +413,7 @@ export default async function handler(req, res) {
     // MODÜL 2: V7.4 PRO DİP/TEPE + MERDİVEN KORUMASI TARAMA MOTORU
     // =========================================================================
     if (dayOfWeek === 5 && hourDec >= 22.5) {
-      return res.status(200).json({ status: "FRIDAY_CLOSE_LOCK", mode: "XM_V7_4_PRO_GUARDED" });
+      return res.status(200).json({ status: "FRIDAY_CLOSE_LOCK", mode: "XM_V7_4_PRO_ORIGINAL_LOCK" });
     }
 
     const closedSorted = Object.values(goldSignals)
@@ -434,32 +430,32 @@ export default async function handler(req, res) {
       return res.status(200).json({
         status: "DOUBLE_SL_30M_COOLDOWN",
         remainingMinutes: remainMin,
-        mode: "XM_V7_4_PRO_GUARDED"
+        mode: "XM_V7_4_PRO_ORIGINAL_LOCK"
       });
     }
 
     if (Date.now() - lastSignalTimestamp < SIGNAL_COOLDOWN_MS) {
-      return res.status(200).json({ status: "COOLDOWN", mode: "XM_V7_4_PRO_GUARDED" });
+      return res.status(200).json({ status: "COOLDOWN", mode: "XM_V7_4_PRO_ORIGINAL_LOCK" });
     }
 
     if (goldData.spread > MAX_ALLOWED_SPREAD) {
       return res.status(200).json({
         status: "HIGH_SPREAD_FILTERED",
         spread: goldData.spread,
-        mode: "XM_V7_4_PRO_GUARDED"
+        mode: "XM_V7_4_PRO_ORIGINAL_LOCK"
       });
     }
 
     const currentCandle = candles[candles.length - 1];
     const windowSpanMs = currentCandle.time - candles[candles.length - 21].time;
     if (windowSpanMs > MAX_WINDOW_GAP_MS) {
-      return res.status(200).json({ status: "MARKET_OPEN_WARMUP", mode: "XM_V7_4_PRO_GUARDED" });
+      return res.status(200).json({ status: "MARKET_OPEN_WARMUP", mode: "XM_V7_4_PRO_ORIGINAL_LOCK" });
     }
 
     const closedCandles = candles.slice(0, candles.length - 1);
     const L = closedCandles.length - 1;
     if (L < 200) {
-      return res.status(200).json({ status: "INSUFFICIENT_HISTORY", mode: "XM_V7_4_PRO_GUARDED" });
+      return res.status(200).json({ status: "INSUFFICIENT_HISTORY", mode: "XM_V7_4_PRO_ORIGINAL_LOCK" });
     }
 
     const c1 = closedCandles[L];
@@ -536,8 +532,6 @@ export default async function handler(req, res) {
     const hhStruct = Math.max(...structCandles.map(c => c.high));
     const llStruct = Math.min(...structCandles.map(c => c.low));
 
-    const validBodyRange = (bodySize >= V7_MIN_CONFIRM_BODY) && (bodySize <= V7_MAX_CONFIRM_BODY);
-
     // ANA V7.4 PRO DİP TEYİT LONG
     const noWaterfallCrash = (c1.close > reqLongBrakeEma) && (ema20Slope10m > -V7_MAX_EMA_SLOPE_10M);
     const dipConfirmed =
@@ -550,7 +544,7 @@ export default async function handler(req, res) {
       (recRsiL >= prevDipRsi + V7_MIN_RSI_DIV) &&
       (rsi14Arr[L] >= 42.0) &&
       (c1.close > c1.open) &&
-      validBodyRange &&
+      (bodySize >= V7_MIN_CONFIRM_BODY) &&
       (c1.close > hhStruct) &&
       noWaterfallCrash &&
       (goldData.bid >= reqLongBrakeEma - LIVE_TICK_TOLERANCE);
@@ -568,7 +562,7 @@ export default async function handler(req, res) {
       (recRsiH <= prevTopRsi - V7_MIN_RSI_DIV) &&
       (rsi14Arr[L] <= 58.0) &&
       (c1.close < c1.open) &&
-      validBodyRange &&
+      (bodySize >= V7_MIN_CONFIRM_BODY) &&
       (c1.close < llStruct) &&
       noRocketSpike &&
       (goldData.bid <= reqShortBrakeEma + LIVE_TICK_TOLERANCE);
@@ -610,7 +604,7 @@ export default async function handler(req, res) {
       (rsi14Arr[L] >= 51.0) &&
       (rsi14Arr[L] <= 68.0) &&
       (c1.close > c1.open) &&
-      validBodyRange &&
+      (bodySize >= 0.60) &&
       (c1.close > hhBrk8) &&
       (c1.close > ema20Now) &&
       (goldData.bid >= ema20Now - LIVE_TICK_TOLERANCE);
@@ -633,7 +627,7 @@ export default async function handler(req, res) {
       (rsi14Arr[L] <= 49.0) &&
       (rsi14Arr[L] >= 32.0) &&
       (c1.close < c1.open) &&
-      validBodyRange &&
+      (bodySize >= 0.60) &&
       (c1.close < llBrk8) &&
       (c1.close < ema20Now) &&
       (goldData.bid <= ema20Now + LIVE_TICK_TOLERANCE);
@@ -651,7 +645,7 @@ export default async function handler(req, res) {
 
     if (!anyLong && !anyShort) {
       return res.status(200).json({
-        status: "SCANNING_V7_4_PRO_GUARDED",
+        status: "SCANNING_V7_4_PRO_ORIGINAL_LOCK",
         bid: goldData.bid,
         ask: goldData.ask,
         spread: goldData.spread,
@@ -669,7 +663,7 @@ export default async function handler(req, res) {
         buyDirLockedBySl,
         sellDirLockedBySl,
         rsi14: parseFloat(rsi14Arr[L].toFixed(1)),
-        mode: "XM_V7_4_PRO_GUARDED"
+        mode: "XM_V7_4_PRO_ORIGINAL_LOCK"
       });
     }
 
@@ -760,16 +754,15 @@ export default async function handler(req, res) {
       `💵 <b>XM Giriş Fiyatı:</b> <code>$${newSignal.entry.toFixed(2)}</code>\n` +
       `🎯 <b>Ana Hedef TP (+$${newSignal.tpDist.toFixed(2)}):</b> <code>$${newSignal.tp.toFixed(2)}</code> (+$${expectedWinUsd})\n` +
       `🛑 <b>Sıkı Dip/Tepe SL (-$${newSignal.slDist.toFixed(2)}):</b> <code>$${newSignal.sl.toFixed(2)}</code> (-$${expectedSlUsd})\n` +
-      `🔒 <b>Takip Eden Stop:</b> <code>+$9➔+$0.5 | +$15➔+$5 | +$22➔+$15</code>\n` +
-      `⏱️ <b>Azami Süre Kilidi:</b> <code>${MAX_HOLD_MINUTES} Dakika</code>\n` +
+      `🔒 <b>Takip Eden Stop:</b> <code>+$15➔+$5 | +$22➔+$15</code>\n` +
       `━━━━━━━━━━━━━━━━━━━━\n` +
-      `🤖 <i>XM Global MT5 köprüsü ${LOT_SIZE.toFixed(2)} Lot işledi; 0.5 sn yerel takip devrede!</i>`;
+      `🤖 <i>XM Global MT5 köprüsü ${LOT_SIZE.toFixed(2)} Lot işledi; 0.5 sn yerel kâr kilidi devrede!</i>`;
 
     await sendTelegramAlert(entryMsg);
 
     return res.status(200).json({
       success: true,
-      mode: "XM_V7_4_PRO_GUARDED",
+      mode: "XM_V7_4_PRO_ORIGINAL_LOCK",
       signal: newSignal
     });
 
