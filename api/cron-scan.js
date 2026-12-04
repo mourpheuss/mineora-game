@@ -5,7 +5,7 @@ export const config = {
 export default async function handler(req, res) {
   try {
     // =========================================================================
-    // 0. TELEGRAM, FIREBASE & XM GLOBAL MT5 PARAMETRELERİ (V7.8.5 TEK TP +$11)
+    // 0. TELEGRAM, FIREBASE & XM GLOBAL MT5 PARAMETRELERİ (V7.8.6 TAM SENKRON)
     // =========================================================================
     const TG_BOT_TOKEN = "8682225307:AAHaa-hieKBBluU6uZ2_-OgSPxGR7OwMssE";
     const TG_CHANNEL_ID = "-1004404988937";
@@ -64,6 +64,7 @@ export default async function handler(req, res) {
     const V7_TP_DOLLAR = 11.00;                   // SABİT TEK HEDEF (+$11.00 ONS = +$550 @ 0.50 LOT)
     const V7_SL_DOLLAR = 6.00;                    // SIKI DİP/TEPE STOPU (-$6.00 ONS = -$300 @ 0.50 LOT)
     const V7_STEP_LOCKS = [];                     // KADEMELİ STOP KAPALI: DOĞRUDAN +$11.00 NET TP ALINIR
+    const LIVE_TICK_TOLERANCE = 0.25;             // MUM KAPANIŞINDAN SONRAKİ ANLIK 25 SENTLİK TİTREME PAYI
 
     const DAILY_CLOSE_LOCK_START = 0.50;          // GECE 00:30 (TR) GÜNLÜK KAPANIŞ ÖNCESİ GİRİŞ KİLİDİ BAŞLANGICI
     const DAILY_CLOSE_LOCK_END = 2.50;            // GECE 02:30 (TR) ASYA SIĞ AÇILIŞ SONRASI KİLİT BİTİŞİ
@@ -135,6 +136,10 @@ export default async function handler(req, res) {
         out[i] = ema;
       }
       return out;
+    }
+
+    function mathMin(a, b) {
+      return a < b ? a : b;
     }
 
     function getTurkeyDateObj(ts = Date.now()) {
@@ -224,9 +229,6 @@ export default async function handler(req, res) {
       return res.status(200).json({ status: "WEEKEND_CLOSED", message: "Hafta sonu altın piyasası kapalı." });
     }
 
-    const isFridayCloseLock = (dayOfWeek === 5 && hourDec >= 22.5);
-    const isDailyRolloverLock = (hourDec >= DAILY_CLOSE_LOCK_START && hourDec < DAILY_CLOSE_LOCK_END);
-
     // =========================================================================
     // 2. CANLI XM GLOBAL MT5 MUM VE FİYAT BESLEMESİ
     // =========================================================================
@@ -271,17 +273,6 @@ export default async function handler(req, res) {
       }
     }
 
-    const goldData = await fetchXmMt5GoldData();
-    if (!goldData) {
-      return res.status(200).json({ status: "WAITING_XM_MT5_FEED" });
-    }
-    if (goldData.stale) {
-      return res.status(200).json({ status: "STALE_XM_MT5_FEED", ageSec: goldData.ageSec });
-    }
-
-    let goldSignals = {};
-    let lastSignalTimestamp = 0;
-
     async function fetchSignalsState() {
       const [gsRes, lsRes] = await Promise.all([
         fetch(`${FIREBASE_BASE_URL}/gold_signals.json`),
@@ -292,6 +283,17 @@ export default async function handler(req, res) {
         lastTs: (await lsRes.json()) || 0
       };
     }
+
+    let goldData = await fetchXmMt5GoldData();
+    if (!goldData) {
+      return res.status(200).json({ status: "WAITING_XM_MT5_FEED" });
+    }
+    if (goldData.stale) {
+      return res.status(200).json({ status: "STALE_XM_MT5_FEED", ageSec: goldData.ageSec });
+    }
+
+    let goldSignals = {};
+    let lastSignalTimestamp = 0;
 
     try {
       const state = await fetchSignalsState();
@@ -376,7 +378,7 @@ export default async function handler(req, res) {
           const tpMsg =
             `🎯 <b>XAUUSD (GOLD) | ${tpLabel}</b>\n` +
             `━━━━━━━━━━━━━━━━━━━━\n` +
-            `🧭 <b>İşlem:</b> ${isBuy ? '🟢 LONG' : '🔴 SHORT'} (${sig.setupType || 'V7_8_5_TP11'})\n` +
+            `🧭 <b>İşlem:</b> ${isBuy ? '🟢 LONG' : '🔴 SHORT'} (${sig.setupType || 'V7_8_6_TP11'})\n` +
             `💵 <b>XM Giriş:</b> <code>$${entryRef.toFixed(2)}</code> | <b>Çıkış:</b> <code>$${finalExitPrice.toFixed(2)}</code>\n` +
             `💰 <b>Sonuç:</b> <b>+${cleanRealized.toFixed(2)}$ Ons</b> (${usedLot.toFixed(2)} Lot: <b>+$${estNetUsd}</b>)`;
 
@@ -403,7 +405,7 @@ export default async function handler(req, res) {
           const slMsg =
             `🛑 <b>XAUUSD (GOLD) | SIKI STOP KAPANIŞI</b>\n` +
             `━━━━━━━━━━━━━━━━━━━━\n` +
-            `🧭 <b>İşlem:</b> ${isBuy ? '🟢 LONG' : '🔴 SHORT'} (${sig.setupType || 'V7_8_5_TP11'})\n` +
+            `🧭 <b>İşlem:</b> ${isBuy ? '🟢 LONG' : '🔴 SHORT'} (${sig.setupType || 'V7_8_6_TP11'})\n` +
             `💵 <b>XM Giriş:</b> <code>$${entryRef.toFixed(2)}</code> | <b>Çıkış:</b> <code>$${finalExitPrice.toFixed(2)}</code>\n` +
             `💸 <b>Zarar:</b> <b>-$${Math.abs(cleanRealized).toFixed(2)} Ons</b> (${usedLot.toFixed(2)} Lot: <b>-$${estLossUsd}</b>)`;
 
@@ -422,435 +424,459 @@ export default async function handler(req, res) {
       return openCount;
     }
 
-    let activeCount = await evaluateOpenGoldSignals(goldData);
+    // =========================================================================
+    // MODÜL 2: ÜÇLÜ MOTOR TARAMA FONKSİYONU (MUM ATLAMASIZ TAM BID SENKRONU)
+    // =========================================================================
+    function scanTripleEngineOnData(xmData) {
+      const loopTr = getTurkeyDateObj();
+      const dOw = loopTr.getUTCDay();
+      const hDec = loopTr.getUTCHours() + loopTr.getUTCMinutes() / 60;
 
-    if (activeCount > 0) {
-      while ((Date.now() - startTime) < 50000) {
-        await new Promise(r => setTimeout(r, 2500));
-        const [freshData, freshState] = await Promise.all([
-          fetchXmMt5GoldData(),
-          fetchSignalsState().catch(() => null)
-        ]);
-        if (freshState && freshState.signals) goldSignals = freshState.signals;
-        if (!freshData || freshData.stale) continue;
-
-        activeCount = await evaluateOpenGoldSignals(freshData);
-        if (activeCount === 0) break;
+      if (dOw === 5 && hDec >= 22.5) {
+        return { earlyExit: { status: "FRIDAY_CLOSE_LOCK", mode: "XM_TRIPLE_ENGINE_V7_8_6_TP11" } };
+      }
+      if (hDec >= DAILY_CLOSE_LOCK_START && hDec < DAILY_CLOSE_LOCK_END) {
+        return { earlyExit: { status: "DAILY_CLOSE_ROLLOVER_LOCK", windowTr: "00:30-02:30", mode: "XM_TRIPLE_ENGINE_V7_8_6_TP11" } };
       }
 
+      const closedSorted = Object.values(goldSignals)
+        .filter(s => s && (s.status === 'TP_HIT' || s.status === 'SL_HIT') && s.closedAt)
+        .sort((a, b) => b.closedAt - a.closedAt);
+
+      if (
+        closedSorted.length >= 2 &&
+        closedSorted[0].status === 'SL_HIT' &&
+        closedSorted[1].status === 'SL_HIT' &&
+        (Date.now() - closedSorted[0].closedAt) < DOUBLE_SL_COOLDOWN_MS
+      ) {
+        const remainMin = Math.ceil((DOUBLE_SL_COOLDOWN_MS - (Date.now() - closedSorted[0].closedAt)) / 60000);
+        return { earlyExit: { status: "DOUBLE_SL_30M_COOLDOWN", remainingMinutes: remainMin, mode: "XM_TRIPLE_ENGINE_V7_8_6_TP11" } };
+      }
+
+      if (Date.now() - lastSignalTimestamp < SIGNAL_COOLDOWN_MS) {
+        return { earlyExit: { status: "COOLDOWN", mode: "XM_TRIPLE_ENGINE_V7_8_6_TP11" } };
+      }
+
+      if (xmData.spread > MAX_ALLOWED_SPREAD) {
+        return { standby: { status: "HIGH_SPREAD_FILTERED", spread: xmData.spread, mode: "XM_TRIPLE_ENGINE_V7_8_6_TP11" } };
+      }
+
+      const candles = xmData.candles;
+      const currentCandle = candles[candles.length - 1];
+      const windowSpanMs = currentCandle.time - candles[candles.length - 21].time;
+      if (windowSpanMs > MAX_WINDOW_GAP_MS) {
+        return { earlyExit: { status: "MARKET_OPEN_WARMUP", mode: "XM_TRIPLE_ENGINE_V7_8_6_TP11" } };
+      }
+
+      const closedCandles = candles.slice(0, candles.length - 1);
+      const L = closedCandles.length - 1;
+      if (L < 200) {
+        return { earlyExit: { status: "INSUFFICIENT_HISTORY", mode: "XM_TRIPLE_ENGINE_V7_8_6_TP11" } };
+      }
+
+      const c1 = closedCandles[L];
+      const closesArr = closedCandles.map(c => c.close);
+      const rsi14Arr = calculateRSIArray(closesArr, 14);
+      const ema20Arr = calculateEMAArray(closesArr, V7_EMA_BRAKE_PERIOD);
+      const ema50Arr = calculateEMAArray(closesArr, V7_EMA_MID_PERIOD);
+      const ema200Arr = calculateEMAArray(closesArr, V7_EMA_MACRO_PERIOD);
+
+      const ema20Now = ema20Arr[L];
+      const ema50Now = ema50Arr[L];
+      const ema200Now = ema200Arr[L];
+      const ema20Slope10m = ema20Now - ema20Arr[L - 10];
+      const ema200Slope30m = ema200Now - ema200Arr[L - 30];
+      const allEmaHigh = Math.max(ema20Now, ema50Now, ema200Now);
+      const allEmaLow = Math.min(ema20Now, ema50Now, ema200Now);
+
+      const bullStaircase = (ema50Now > ema200Now) && (ema200Slope30m >= V7_STAIR_SLOPE_30M);
+      const bearStaircase = (ema50Now < ema200Now) && (ema200Slope30m <= -V7_STAIR_SLOPE_30M);
+
+      const reqLongBrakeEma = bearStaircase ? Math.max(ema20Now, ema50Now) : ema20Now;
+      const reqShortBrakeEma = bullStaircase ? mathMin(ema20Now, ema50Now) : ema20Now;
+
+      let buyDirLockedBySl = false;
+      let sellDirLockedBySl = false;
+
+      if (closedSorted.length > 0 && closedSorted[0].status === 'SL_HIT') {
+        const lastSl = closedSorted[0];
+        const slClosedAt = Number(lastSl.closedAt || 0);
+
+        if (lastSl.direction === 'SELL') {
+          let resetBelowEma50 = false;
+          for (let i = 0; i <= L; i++) {
+            if ((closedCandles[i].time + 60000) > slClosedAt && closedCandles[i].close < ema50Arr[i]) {
+              resetBelowEma50 = true;
+              break;
+            }
+          }
+          if (!resetBelowEma50) sellDirLockedBySl = true;
+        } else if (lastSl.direction === 'BUY') {
+          let resetAboveEma50 = false;
+          for (let i = 0; i <= L; i++) {
+            if ((closedCandles[i].time + 60000) > slClosedAt && closedCandles[i].close > ema50Arr[i]) {
+              resetAboveEma50 = true;
+              break;
+            }
+          }
+          if (!resetAboveEma50) buyDirLockedBySl = true;
+        }
+      }
+
+      const slice120 = closedCandles.slice(-120);
+      const hi120 = Math.max(...slice120.map(c => c.high));
+      const lo120 = Math.min(...slice120.map(c => c.low));
+      const waveRange = hi120 - lo120;
+      const bodySize = Math.abs(c1.close - c1.open);
+
+      // MOTOR A: İKİZ DİP / TEPE (MT5 BID MUMU İLE BID FİYATI EŞLEŞTİRİLDİ)
+      const prevLeg1Candles = closedCandles.slice(L - V7_LEG1_LOOKBACK, L - V7_REC_LOOKBACK);
+      const prevLeg1Rsi = rsi14Arr.slice(L - V7_LEG1_LOOKBACK, L - V7_REC_LOOKBACK);
+      const prevDipLow = Math.min(...prevLeg1Candles.map(c => c.low));
+      const prevDipRsi = Math.min(...prevLeg1Rsi);
+      const prevTopHigh = Math.max(...prevLeg1Candles.map(c => c.high));
+      const prevTopRsi = Math.max(...prevLeg1Rsi);
+
+      const recCandles = closedCandles.slice(-V7_REC_LOOKBACK);
+      const recRsi = rsi14Arr.slice(-V7_REC_LOOKBACK);
+      const recLow = Math.min(...recCandles.map(c => c.low));
+      const recRsiL = Math.min(...recRsi);
+      const recHigh = Math.max(...recCandles.map(c => c.high));
+      const recRsiH = Math.max(...recRsi);
+
+      const structCandles = closedCandles.slice(L - V7_STRUCT_LOOKBACK, L);
+      const hhStruct = Math.max(...structCandles.map(c => c.high));
+      const llStruct = Math.min(...structCandles.map(c => c.low));
+
+      const noWaterfallCrash = (c1.close > reqLongBrakeEma) && (ema20Slope10m > -V7_MAX_EMA_SLOPE_10M);
+      const modADipConfirmed =
+        !buyDirLockedBySl &&
+        (waveRange >= V7_MIN_WAVE) &&
+        (prevDipRsi <= V7_RSI_LOW_EXTREME) &&
+        (recLow <= prevDipLow + V7_PAIR_TOLERANCE) &&
+        (recLow >= prevDipLow - V7_MAX_SWEEP_UNDERCUT) &&
+        (recRsiL >= prevDipRsi + V7_MIN_RSI_DIV) &&
+        (rsi14Arr[L] >= 42.0) &&
+        (c1.close > c1.open) &&
+        (bodySize >= V7_MIN_CONFIRM_BODY) &&
+        (c1.close > hhStruct) &&
+        noWaterfallCrash &&
+        (xmData.bid >= reqLongBrakeEma - LIVE_TICK_TOLERANCE);
+
+      const noRocketSpike = (c1.close < reqShortBrakeEma) && (ema20Slope10m < V7_MAX_EMA_SLOPE_10M);
+      const modATopConfirmed =
+        !modADipConfirmed &&
+        !sellDirLockedBySl &&
+        (waveRange >= V7_MIN_WAVE) &&
+        (prevTopRsi >= V7_RSI_HIGH_EXTREME) &&
+        (recHigh >= prevTopHigh - V7_PAIR_TOLERANCE) &&
+        (recHigh <= prevTopHigh + V7_MAX_SWEEP_UNDERCUT) &&
+        (recRsiH <= prevTopRsi - V7_MIN_RSI_DIV) &&
+        (rsi14Arr[L] <= 58.0) &&
+        (c1.close < c1.open) &&
+        (bodySize >= V7_MIN_CONFIRM_BODY) &&
+        (c1.close < llStruct) &&
+        noRocketSpike &&
+        (xmData.bid <= reqShortBrakeEma + LIVE_TICK_TOLERANCE);
+
+      // MOTOR B: AKTİF YAY
+      const modBLeg1Candles = closedCandles.slice(L - MODB_LEG1_LOOKBACK, L - MODB_LEG1_SKIP);
+      const modBLeg1Rsi = rsi14Arr.slice(L - MODB_LEG1_LOOKBACK, L - MODB_LEG1_SKIP);
+      const modBPrevDipLow = Math.min(...modBLeg1Candles.map(c => c.low));
+      const modBPrevDipRsi = Math.min(...modBLeg1Rsi);
+      const modBPrevTopHigh = Math.max(...modBLeg1Candles.map(c => c.high));
+      const modBPrevTopRsi = Math.max(...modBLeg1Rsi);
+
+      const modBRecCandles = closedCandles.slice(-MODB_COIL_LEN);
+      const modBRecRsi = rsi14Arr.slice(-MODB_COIL_LEN);
+      const modBRecLow = Math.min(...modBRecCandles.map(c => c.low));
+      const modBRecRsiL = Math.min(...modBRecRsi);
+      const modBRecHigh = Math.max(...modBRecCandles.map(c => c.high));
+      const modBRecRsiH = Math.max(...modBRecRsi);
+
+      const modBPrevCoilCandles = closedCandles.slice(L - MODB_COIL_LEN, L);
+      const modBHhPrev = Math.max(...modBPrevCoilCandles.map(c => c.high));
+      const modBLlPrev = Math.min(...modBPrevCoilCandles.map(c => c.low));
+      const modBCoilHeightLong = modBHhPrev - modBRecLow;
+      const modBCoilHeightShort = modBRecHigh - modBLlPrev;
+
+      const modBDipConfirmed =
+        MODB_ENABLED &&
+        !modADipConfirmed &&
+        !modATopConfirmed &&
+        !buyDirLockedBySl &&
+        (waveRange >= MODB_MIN_WAVE) &&
+        (modBPrevDipRsi <= V7_RSI_LOW_EXTREME) &&
+        (modBRecLow > modBPrevDipLow + MODB_HL_MIN_OFFSET) &&
+        (modBRecLow <= modBPrevDipLow + MODB_HL_MAX_OFFSET) &&
+        (modBRecRsiL >= modBPrevDipRsi + MODB_MIN_RSI_DIV) &&
+        (modBCoilHeightLong <= MODB_MAX_COIL_HEIGHT) &&
+        (rsi14Arr[L] >= 48.0) &&
+        (c1.close > c1.open) &&
+        (bodySize >= MODB_MIN_CONFIRM_BODY) &&
+        (c1.close > modBHhPrev) &&
+        (c1.close > allEmaHigh) &&
+        (xmData.bid >= allEmaHigh - LIVE_TICK_TOLERANCE);
+
+      const modBTopConfirmed =
+        MODB_ENABLED &&
+        !modADipConfirmed &&
+        !modATopConfirmed &&
+        !modBDipConfirmed &&
+        !sellDirLockedBySl &&
+        (waveRange >= MODB_MIN_WAVE) &&
+        (modBPrevTopRsi >= V7_RSI_HIGH_EXTREME) &&
+        (modBRecHigh < modBPrevTopHigh - MODB_HL_MIN_OFFSET) &&
+        (modBRecHigh >= modBPrevTopHigh - MODB_HL_MAX_OFFSET) &&
+        (modBRecRsiH <= modBPrevTopRsi - MODB_MIN_RSI_DIV) &&
+        (modBCoilHeightShort <= MODB_MAX_COIL_HEIGHT) &&
+        (rsi14Arr[L] <= 52.0) &&
+        (c1.close < c1.open) &&
+        (bodySize >= MODB_MIN_CONFIRM_BODY) &&
+        (c1.close < modBLlPrev) &&
+        (c1.close < allEmaLow) &&
+        (xmData.bid <= allEmaLow + LIVE_TICK_TOLERANCE);
+
+      // MOTOR C: KORUMALI SALINIM AVCISI
+      const modCLeg1Candles = closedCandles.slice(L - MODC_LEG1_LOOKBACK, L - MODC_LEG2_LEN);
+      const modCLeg1Rsi = rsi14Arr.slice(L - MODC_LEG1_LOOKBACK, L - MODC_LEG2_LEN);
+      const modCPrevDipLow = Math.min(...modCLeg1Candles.map(c => c.low));
+      const modCPrevDipRsi = Math.min(...modCLeg1Rsi);
+      const modCPrevTopHigh = Math.max(...modCLeg1Candles.map(c => c.high));
+      const modCPrevTopRsi = Math.max(...modCLeg1Rsi);
+
+      const modCRecCandles = closedCandles.slice(-MODC_LEG2_LEN);
+      const modCRecRsi = rsi14Arr.slice(-MODC_LEG2_LEN);
+      const modCRecLow = Math.min(...modCRecCandles.map(c => c.low));
+      const modCRecRsiL = Math.min(...modCRecRsi);
+      const modCRecHigh = Math.max(...modCRecCandles.map(c => c.high));
+      const modCRecRsiH = Math.max(...modCRecRsi);
+
+      const modCBrkCandles = closedCandles.slice(L - MODC_BRK_LEN, L);
+      const modCHhBrk = Math.max(...modCBrkCandles.map(c => c.high));
+      const modCLlBrk = Math.min(...modCBrkCandles.map(c => c.low));
+      const modCUpEmaReq = Math.max(ema20Now, ema50Now);
+      const modCDnEmaReq = Math.min(ema20Now, ema50Now);
+
+      const modCDipConfirmed =
+        MODC_ENABLED &&
+        !modADipConfirmed &&
+        !modATopConfirmed &&
+        !modBDipConfirmed &&
+        !modBTopConfirmed &&
+        !buyDirLockedBySl &&
+        (waveRange >= MODC_MIN_WAVE) &&
+        (ema50Now > ema200Now) &&
+        (modCPrevDipRsi <= MODC_RSI_LOW) &&
+        (modCRecLow >= modCPrevDipLow - MODC_UNDERCUT) &&
+        (modCRecLow <= modCPrevDipLow + MODC_HL_MAX_OFFSET) &&
+        (modCRecRsiL >= modCPrevDipRsi + MODC_MIN_RSI_DIV) &&
+        (rsi14Arr[L] <= MODC_MAX_ENTRY_RSI_LONG) &&
+        (c1.close > modCHhBrk) &&
+        (c1.close > modCUpEmaReq) &&
+        (c1.close > c1.open) &&
+        (bodySize >= MODC_MIN_CONFIRM_BODY) &&
+        (xmData.bid >= modCUpEmaReq - LIVE_TICK_TOLERANCE);
+
+      const modCTopConfirmed =
+        MODC_ENABLED &&
+        !modADipConfirmed &&
+        !modATopConfirmed &&
+        !modBDipConfirmed &&
+        !modBTopConfirmed &&
+        !modCDipConfirmed &&
+        !sellDirLockedBySl &&
+        (waveRange >= MODC_MIN_WAVE) &&
+        (ema50Now < ema200Now) &&
+        (modCPrevTopRsi >= MODC_RSI_HIGH) &&
+        (modCRecHigh <= modCPrevTopHigh + MODC_UNDERCUT) &&
+        (modCRecHigh >= modCPrevTopHigh - MODC_HL_MAX_OFFSET) &&
+        (modCRecRsiH <= modCPrevTopRsi - MODC_MIN_RSI_DIV) &&
+        (rsi14Arr[L] >= MODC_MIN_ENTRY_RSI_SHORT) &&
+        (c1.close < modCLlBrk) &&
+        (c1.close < modCDnEmaReq) &&
+        (c1.close < c1.open) &&
+        (bodySize >= MODC_MIN_CONFIRM_BODY) &&
+        (xmData.bid <= modCDnEmaReq + LIVE_TICK_TOLERANCE);
+
+      const anyDipConfirmed = modADipConfirmed || modBDipConfirmed || modCDipConfirmed;
+      const anyTopConfirmed = modATopConfirmed || modBTopConfirmed || modCTopConfirmed;
+
+      if (anyDipConfirmed || anyTopConfirmed) {
+        const isBuy = anyDipConfirmed;
+        const isModC = isBuy ? modCDipConfirmed : modCTopConfirmed;
+        const isModB = !isModC && (isBuy ? modBDipConfirmed : modBTopConfirmed);
+        const entry = isBuy ? xmData.ask : xmData.bid;
+
+        let activeBrakeVal = isBuy ? reqLongBrakeEma : reqShortBrakeEma;
+        let brakeLabel = (isBuy && bearStaircase) || (!isBuy && bullStaircase)
+          ? `EMA50 Merdiven & ${V7_STRUCT_LOOKBACK}m Boyun`
+          : `EMA20 & ${V7_STRUCT_LOOKBACK}m Boyun`;
+
+        if (isModB) {
+          activeBrakeVal = isBuy ? allEmaHigh : allEmaLow;
+          brakeLabel = `Modül B Üçlü EMA & ${MODB_COIL_LEN}m Yay Kırılımı`;
+        } else if (isModC) {
+          activeBrakeVal = isBuy ? modCUpEmaReq : modCDnEmaReq;
+          brakeLabel = `Modül C 55m/12m Salınım & RSI(${isBuy ? '<=65' : '>=35'}) Kalkanı`;
+        }
+
+        const engineModule = isModC
+          ? "MOD_C_REAL_SWING"
+          : (isModB ? "MOD_B_ACTIVE_COIL" : "MOD_A_TWIN_V76");
+
+        const setupType = isModC
+          ? (isBuy ? "MOD_C_SALINIM_LONG" : "MOD_C_SALINIM_SHORT")
+          : (isModB
+            ? (isBuy ? "MOD_B_YAY_LONG" : "MOD_B_YAY_SHORT")
+            : (isBuy ? "V7_6_DIP_LONG" : "V7_6_TEPE_SHORT"));
+
+        const rsiL1 = isModC
+          ? (isBuy ? modCPrevDipRsi : modCPrevTopRsi)
+          : (isModB ? (isBuy ? modBPrevDipRsi : modBPrevTopRsi) : (isBuy ? prevDipRsi : prevTopRsi));
+        const rsiL2 = isModC
+          ? (isBuy ? modCRecRsiL : modCRecRsiH)
+          : (isModB ? (isBuy ? modBRecRsiL : modBRecRsiH) : (isBuy ? recRsiL : recRsiH));
+        const refExt = isModC
+          ? (isBuy ? modCRecLow : modCRecHigh)
+          : (isModB ? (isBuy ? modBRecLow : modBRecHigh) : (isBuy ? recLow : recHigh));
+
+        return {
+          closedBarTime: c1.time,
+          newSignal: {
+            id: `gold_${Date.now()}`,
+            symbol: MT5_SYMBOL,
+            source: xmData.source,
+            engineModule,
+            setupType,
+            direction: isBuy ? "BUY" : "SELL",
+            lotSize: LOT_SIZE,
+            entry: parseFloat(entry.toFixed(2)),
+            tpDist: V7_TP_DOLLAR,
+            slDist: V7_SL_DOLLAR,
+            tp: parseFloat((isBuy ? entry + V7_TP_DOLLAR : entry - V7_TP_DOLLAR).toFixed(2)),
+            sl: parseFloat((isBuy ? entry - V7_SL_DOLLAR : entry + V7_SL_DOLLAR).toFixed(2)),
+            stepLocks: V7_STEP_LOCKS,
+            waveRange: parseFloat(waveRange.toFixed(2)),
+            ema20: parseFloat(ema20Now.toFixed(2)),
+            ema50: parseFloat(ema50Now.toFixed(2)),
+            ema200: parseFloat(ema200Now.toFixed(2)),
+            brakeEma: parseFloat(activeBrakeVal.toFixed(2)),
+            brakeLabel,
+            rsiLeg1: parseFloat(rsiL1.toFixed(1)),
+            rsiLeg2: parseFloat(rsiL2.toFixed(1)),
+            refExtreme: parseFloat(refExt.toFixed(2)),
+            closedCandleTime: c1.time,
+            status: "OPEN",
+            vpsExecuted: false,
+            createdAt: Date.now()
+          }
+        };
+      }
+
+      return {
+        closedBarTime: c1.time,
+        standby: {
+          status: "SCANNING_TRIPLE_ENGINE_V7_8_6_SYNC",
+          bid: xmData.bid,
+          ask: xmData.ask,
+          spread: xmData.spread,
+          lotSize: LOT_SIZE,
+          tpDollar: V7_TP_DOLLAR,
+          slDollar: V7_SL_DOLLAR,
+          lastClosedBarTime: c1.time,
+          moduleA: `${V7_LEG1_LOOKBACK}m/${V7_REC_LOOKBACK}m Twin`,
+          moduleB: `${MODB_LEG1_LOOKBACK}m/${MODB_COIL_LEN}m ActiveCoil`,
+          moduleC: `${MODC_LEG1_LOOKBACK}m/${MODC_LEG2_LEN}m RealSwing(RSI<=65/>=35)`,
+          waveRange120m: parseFloat(waveRange.toFixed(2)),
+          ema20: parseFloat(ema20Now.toFixed(2)),
+          ema50: parseFloat(ema50Now.toFixed(2)),
+          ema200: parseFloat(ema200Now.toFixed(2)),
+          ema200Slope30m: parseFloat(ema200Slope30m.toFixed(2)),
+          bullStaircase,
+          bearStaircase,
+          buyDirLockedBySl,
+          sellDirLockedBySl,
+          rsi14: parseFloat(rsi14Arr[L].toFixed(1)),
+          mode: "XM_TRIPLE_ENGINE_V7_8_6_TP11_SYNC"
+        }
+      };
+    }
+
+    // =========================================================================
+    // MODÜL 3: 50 SANİYELİK KESİNTİSİZ TAKİP & MUM ATLAMASIZ TARAMA DÖNGÜSÜ
+    // =========================================================================
+    let activeCount = await evaluateOpenGoldSignals(goldData);
+    let lastStandbyPayload = null;
+    let triggeredSignal = null;
+    let lastCheckedBarTime = 0;
+
+    if (activeCount === 0) {
+      const firstScan = scanTripleEngineOnData(goldData);
+      if (firstScan.earlyExit) {
+        return res.status(200).json(firstScan.earlyExit);
+      }
+      if (firstScan.newSignal) {
+        triggeredSignal = firstScan.newSignal;
+      } else {
+        lastStandbyPayload = firstScan.standby;
+        lastCheckedBarTime = firstScan.closedBarTime || 0;
+      }
+    }
+
+    while (!triggeredSignal && (Date.now() - startTime) < 50000) {
+      await new Promise(r => setTimeout(r, 3000));
+
+      const [freshData, freshState] = await Promise.all([
+        fetchXmMt5GoldData(),
+        fetchSignalsState().catch(() => null)
+      ]);
+      if (freshState) {
+        goldSignals = freshState.signals || goldSignals;
+        lastSignalTimestamp = freshState.lastTs || lastSignalTimestamp;
+      }
+      if (!freshData || freshData.stale) continue;
+      goldData = freshData;
+
+      activeCount = await evaluateOpenGoldSignals(goldData);
+      if (activeCount > 0) continue;
+
+      const latestClosedBar = goldData.candles[goldData.candles.length - 2]?.time || 0;
+      if (latestClosedBar > lastCheckedBarTime) {
+        const scanRes = scanTripleEngineOnData(goldData);
+        if (scanRes.earlyExit) {
+          return res.status(200).json(scanRes.earlyExit);
+        }
+        if (scanRes.newSignal) {
+          triggeredSignal = scanRes.newSignal;
+          break;
+        }
+        lastStandbyPayload = scanRes.standby;
+        lastCheckedBarTime = scanRes.closedBarTime || latestClosedBar;
+      }
+    }
+
+    if (!triggeredSignal) {
       if (activeCount > 0) {
         return res.status(200).json({
           status: "TRACKING_XM_MT5_POSITION",
           bid: goldData.bid,
           ask: goldData.ask,
           lotSize: LOT_SIZE,
-          mode: "XM_TRIPLE_ENGINE_V7_8_5_TP11"
+          mode: "XM_TRIPLE_ENGINE_V7_8_6_TP11_SYNC"
         });
       }
+      return res.status(200).json(lastStandbyPayload || { status: "SCANNING_TRIPLE_ENGINE_V7_8_6_SYNC" });
     }
 
     // =========================================================================
-    // MODÜL 2: ÜÇLÜ MOTOR ARAMA (A: İKİZ + B: AKTİF YAY + C: KORUMALI SALINIM)
-    // =========================================================================
-    if (isFridayCloseLock) {
-      return res.status(200).json({ status: "FRIDAY_CLOSE_LOCK", mode: "XM_TRIPLE_ENGINE_V7_8_5_TP11" });
-    }
-
-    if (isDailyRolloverLock) {
-      return res.status(200).json({
-        status: "DAILY_CLOSE_ROLLOVER_LOCK",
-        windowTr: "00:30-02:30",
-        mode: "XM_TRIPLE_ENGINE_V7_8_5_TP11"
-      });
-    }
-
-    const closedSorted = Object.values(goldSignals)
-      .filter(s => s && (s.status === 'TP_HIT' || s.status === 'SL_HIT') && s.closedAt)
-      .sort((a, b) => b.closedAt - a.closedAt);
-
-    if (
-      closedSorted.length >= 2 &&
-      closedSorted[0].status === 'SL_HIT' &&
-      closedSorted[1].status === 'SL_HIT' &&
-      (Date.now() - closedSorted[0].closedAt) < DOUBLE_SL_COOLDOWN_MS
-    ) {
-      const remainMin = Math.ceil((DOUBLE_SL_COOLDOWN_MS - (Date.now() - closedSorted[0].closedAt)) / 60000);
-      return res.status(200).json({
-        status: "DOUBLE_SL_30M_COOLDOWN",
-        remainingMinutes: remainMin,
-        mode: "XM_TRIPLE_ENGINE_V7_8_5_TP11"
-      });
-    }
-
-    if (Date.now() - lastSignalTimestamp < SIGNAL_COOLDOWN_MS) {
-      return res.status(200).json({ status: "COOLDOWN", mode: "XM_TRIPLE_ENGINE_V7_8_5_TP11" });
-    }
-
-    if (goldData.spread > MAX_ALLOWED_SPREAD) {
-      return res.status(200).json({
-        status: "HIGH_SPREAD_FILTERED",
-        spread: goldData.spread,
-        mode: "XM_TRIPLE_ENGINE_V7_8_5_TP11"
-      });
-    }
-
-    const candles = goldData.candles;
-    const currentCandle = candles[candles.length - 1];
-    const windowSpanMs = currentCandle.time - candles[candles.length - 21].time;
-    if (windowSpanMs > MAX_WINDOW_GAP_MS) {
-      return res.status(200).json({ status: "MARKET_OPEN_WARMUP", mode: "XM_TRIPLE_ENGINE_V7_8_5_TP11" });
-    }
-
-    const closedCandles = candles.slice(0, candles.length - 1);
-    const L = closedCandles.length - 1;
-    if (L < 200) {
-      return res.status(200).json({ status: "INSUFFICIENT_HISTORY", mode: "XM_TRIPLE_ENGINE_V7_8_5_TP11" });
-    }
-
-    const c1 = closedCandles[L];
-    const closesArr = closedCandles.map(c => c.close);
-    const rsi14Arr = calculateRSIArray(closesArr, 14);
-    const ema20Arr = calculateEMAArray(closesArr, V7_EMA_BRAKE_PERIOD);
-    const ema50Arr = calculateEMAArray(closesArr, V7_EMA_MID_PERIOD);
-    const ema200Arr = calculateEMAArray(closesArr, V7_EMA_MACRO_PERIOD);
-
-    const ema20Now = ema20Arr[L];
-    const ema50Now = ema50Arr[L];
-    const ema200Now = ema200Arr[L];
-    const ema20Slope10m = ema20Now - ema20Arr[L - 10];
-    const ema200Slope30m = ema200Now - ema200Arr[L - 30];
-    const allEmaHigh = Math.max(ema20Now, ema50Now, ema200Now);
-    const allEmaLow = Math.min(ema20Now, ema50Now, ema200Now);
-
-    // KALKAN 1: EMA 50 / EMA 200 MERDİVEN TRENDİ TESPİTİ
-    const bullStaircase = (ema50Now > ema200Now) && (ema200Slope30m >= V7_STAIR_SLOPE_30M);
-    const bearStaircase = (ema50Now < ema200Now) && (ema200Slope30m <= -V7_STAIR_SLOPE_30M);
-
-    const reqLongBrakeEma = bearStaircase ? Math.max(ema20Now, ema50Now) : ema20Now;
-    const reqShortBrakeEma = bullStaircase ? mathMin(ema20Now, ema50Now) : ema20Now;
-
-    function mathMin(a, b) {
-      return a < b ? a : b;
-    }
-
-    // KALKAN 3: STOP SONRASI TERS YÖN KİLİDİ
-    let buyDirLockedBySl = false;
-    let sellDirLockedBySl = false;
-
-    if (closedSorted.length > 0 && closedSorted[0].status === 'SL_HIT') {
-      const lastSl = closedSorted[0];
-      const slClosedAt = Number(lastSl.closedAt || 0);
-
-      if (lastSl.direction === 'SELL') {
-        let resetBelowEma50 = false;
-        for (let i = 0; i <= L; i++) {
-          if ((closedCandles[i].time + 60000) > slClosedAt && closedCandles[i].close < ema50Arr[i]) {
-            resetBelowEma50 = true;
-            break;
-          }
-        }
-        if (!resetBelowEma50) sellDirLockedBySl = true;
-      } else if (lastSl.direction === 'BUY') {
-        let resetAboveEma50 = false;
-        for (let i = 0; i <= L; i++) {
-          if ((closedCandles[i].time + 60000) > slClosedAt && closedCandles[i].close > ema50Arr[i]) {
-            resetAboveEma50 = true;
-            break;
-          }
-        }
-        if (!resetAboveEma50) buyDirLockedBySl = true;
-      }
-    }
-
-    const slice120 = closedCandles.slice(-120);
-    const hi120 = Math.max(...slice120.map(c => c.high));
-    const lo120 = Math.min(...slice120.map(c => c.low));
-    const waveRange = hi120 - lo120;
-    const bodySize = Math.abs(c1.close - c1.open);
-
-    // -------------------------------------------------------------------------
-    // MOTOR A: V7.6 İKİZ DİP / TEPE (38m Taze Hafıza + 7m İkiz Test + 17m Boyun)
-    // -------------------------------------------------------------------------
-    const prevLeg1Candles = closedCandles.slice(L - V7_LEG1_LOOKBACK, L - V7_REC_LOOKBACK);
-    const prevLeg1Rsi = rsi14Arr.slice(L - V7_LEG1_LOOKBACK, L - V7_REC_LOOKBACK);
-    const prevDipLow = Math.min(...prevLeg1Candles.map(c => c.low));
-    const prevDipRsi = Math.min(...prevLeg1Rsi);
-    const prevTopHigh = Math.max(...prevLeg1Candles.map(c => c.high));
-    const prevTopRsi = Math.max(...prevLeg1Rsi);
-
-    const recCandles = closedCandles.slice(-V7_REC_LOOKBACK);
-    const recRsi = rsi14Arr.slice(-V7_REC_LOOKBACK);
-    const recLow = Math.min(...recCandles.map(c => c.low));
-    const recRsiL = Math.min(...recRsi);
-    const recHigh = Math.max(...recCandles.map(c => c.high));
-    const recRsiH = Math.max(...recRsi);
-
-    const structCandles = closedCandles.slice(L - V7_STRUCT_LOOKBACK, L);
-    const hhStruct = Math.max(...structCandles.map(c => c.high));
-    const llStruct = Math.min(...structCandles.map(c => c.low));
-
-    const noWaterfallCrash = (c1.close > reqLongBrakeEma) && (ema20Slope10m > -V7_MAX_EMA_SLOPE_10M);
-    const modADipConfirmed =
-      !buyDirLockedBySl &&
-      (waveRange >= V7_MIN_WAVE) &&
-      (prevDipRsi <= V7_RSI_LOW_EXTREME) &&
-      (recLow <= prevDipLow + V7_PAIR_TOLERANCE) &&
-      (recLow >= prevDipLow - V7_MAX_SWEEP_UNDERCUT) &&
-      (recRsiL >= prevDipRsi + V7_MIN_RSI_DIV) &&
-      (rsi14Arr[L] >= 42.0) &&
-      (c1.close > c1.open) &&
-      (bodySize >= V7_MIN_CONFIRM_BODY) &&
-      (c1.close > hhStruct) &&
-      noWaterfallCrash &&
-      (goldData.bid >= reqLongBrakeEma);
-
-    const noRocketSpike = (c1.close < reqShortBrakeEma) && (ema20Slope10m < V7_MAX_EMA_SLOPE_10M);
-    const modATopConfirmed =
-      !modADipConfirmed &&
-      !sellDirLockedBySl &&
-      (waveRange >= V7_MIN_WAVE) &&
-      (prevTopRsi >= V7_RSI_HIGH_EXTREME) &&
-      (recHigh >= prevTopHigh - V7_PAIR_TOLERANCE) &&
-      (recHigh <= prevTopHigh + V7_MAX_SWEEP_UNDERCUT) &&
-      (recRsiH <= prevTopRsi - V7_MIN_RSI_DIV) &&
-      (rsi14Arr[L] <= 58.0) &&
-      (c1.close < c1.open) &&
-      (bodySize >= V7_MIN_CONFIRM_BODY) &&
-      (c1.close < llStruct) &&
-      noRocketSpike &&
-      (goldData.ask <= reqShortBrakeEma);
-
-    // -------------------------------------------------------------------------
-    // MOTOR B: AKTİF YAY — YÜKSEK AYAK & ÜÇLÜ EMA KIRILIMI (45m / 8m Sıkışma)
-    // -------------------------------------------------------------------------
-    const modBLeg1Candles = closedCandles.slice(L - MODB_LEG1_LOOKBACK, L - MODB_LEG1_SKIP);
-    const modBLeg1Rsi = rsi14Arr.slice(L - MODB_LEG1_LOOKBACK, L - MODB_LEG1_SKIP);
-    const modBPrevDipLow = Math.min(...modBLeg1Candles.map(c => c.low));
-    const modBPrevDipRsi = Math.min(...modBLeg1Rsi);
-    const modBPrevTopHigh = Math.max(...modBLeg1Candles.map(c => c.high));
-    const modBPrevTopRsi = Math.max(...modBLeg1Rsi);
-
-    const modBRecCandles = closedCandles.slice(-MODB_COIL_LEN);
-    const modBRecRsi = rsi14Arr.slice(-MODB_COIL_LEN);
-    const modBRecLow = Math.min(...modBRecCandles.map(c => c.low));
-    const modBRecRsiL = Math.min(...modBRecRsi);
-    const modBRecHigh = Math.max(...modBRecCandles.map(c => c.high));
-    const modBRecRsiH = Math.max(...modBRecRsi);
-
-    const modBPrevCoilCandles = closedCandles.slice(L - MODB_COIL_LEN, L);
-    const modBHhPrev = Math.max(...modBPrevCoilCandles.map(c => c.high));
-    const modBLlPrev = Math.min(...modBPrevCoilCandles.map(c => c.low));
-    const modBCoilHeightLong = modBHhPrev - modBRecLow;
-    const modBCoilHeightShort = modBRecHigh - modBLlPrev;
-
-    const modBDipConfirmed =
-      MODB_ENABLED &&
-      !modADipConfirmed &&
-      !modATopConfirmed &&
-      !buyDirLockedBySl &&
-      (waveRange >= MODB_MIN_WAVE) &&
-      (modBPrevDipRsi <= V7_RSI_LOW_EXTREME) &&
-      (modBRecLow > modBPrevDipLow + MODB_HL_MIN_OFFSET) &&
-      (modBRecLow <= modBPrevDipLow + MODB_HL_MAX_OFFSET) &&
-      (modBRecRsiL >= modBPrevDipRsi + MODB_MIN_RSI_DIV) &&
-      (modBCoilHeightLong <= MODB_MAX_COIL_HEIGHT) &&
-      (rsi14Arr[L] >= 48.0) &&
-      (c1.close > c1.open) &&
-      (bodySize >= MODB_MIN_CONFIRM_BODY) &&
-      (c1.close > modBHhPrev) &&
-      (c1.close > allEmaHigh) &&
-      (goldData.bid >= allEmaHigh);
-
-    const modBTopConfirmed =
-      MODB_ENABLED &&
-      !modADipConfirmed &&
-      !modATopConfirmed &&
-      !modBDipConfirmed &&
-      !sellDirLockedBySl &&
-      (waveRange >= MODB_MIN_WAVE) &&
-      (modBPrevTopRsi >= V7_RSI_HIGH_EXTREME) &&
-      (modBRecHigh < modBPrevTopHigh - MODB_HL_MIN_OFFSET) &&
-      (modBRecHigh >= modBPrevTopHigh - MODB_HL_MAX_OFFSET) &&
-      (modBRecRsiH <= modBPrevTopRsi - MODB_MIN_RSI_DIV) &&
-      (modBCoilHeightShort <= MODB_MAX_COIL_HEIGHT) &&
-      (rsi14Arr[L] <= 52.0) &&
-      (c1.close < c1.open) &&
-      (bodySize >= MODB_MIN_CONFIRM_BODY) &&
-      (c1.close < modBLlPrev) &&
-      (c1.close < allEmaLow) &&
-      (goldData.ask <= allEmaLow);
-
-    // -------------------------------------------------------------------------
-    // MOTOR C: GERÇEK SALINIM AVCISI (55m/12m + >=$25 Dalga + Tepeden/Dipten Engel)
-    // -------------------------------------------------------------------------
-    const modCLeg1Candles = closedCandles.slice(L - MODC_LEG1_LOOKBACK, L - MODC_LEG2_LEN);
-    const modCLeg1Rsi = rsi14Arr.slice(L - MODC_LEG1_LOOKBACK, L - MODC_LEG2_LEN);
-    const modCPrevDipLow = Math.min(...modCLeg1Candles.map(c => c.low));
-    const modCPrevDipRsi = Math.min(...modCLeg1Rsi);
-    const modCPrevTopHigh = Math.max(...modCLeg1Candles.map(c => c.high));
-    const modCPrevTopRsi = Math.max(...modCLeg1Rsi);
-
-    const modCRecCandles = closedCandles.slice(-MODC_LEG2_LEN);
-    const modCRecRsi = rsi14Arr.slice(-MODC_LEG2_LEN);
-    const modCRecLow = Math.min(...modCRecCandles.map(c => c.low));
-    const modCRecRsiL = Math.min(...modCRecRsi);
-    const modCRecHigh = Math.max(...modCRecCandles.map(c => c.high));
-    const modCRecRsiH = Math.max(...modCRecRsi);
-
-    const modCBrkCandles = closedCandles.slice(L - MODC_BRK_LEN, L);
-    const modCHhBrk = Math.max(...modCBrkCandles.map(c => c.high));
-    const modCLlBrk = Math.min(...modCBrkCandles.map(c => c.low));
-    const modCUpEmaReq = Math.max(ema20Now, ema50Now);
-    const modCDnEmaReq = Math.min(ema20Now, ema50Now);
-
-    const modCDipConfirmed =
-      MODC_ENABLED &&
-      !modADipConfirmed &&
-      !modATopConfirmed &&
-      !modBDipConfirmed &&
-      !modBTopConfirmed &&
-      !buyDirLockedBySl &&
-      (waveRange >= MODC_MIN_WAVE) &&
-      (ema50Now > ema200Now) &&
-      (modCPrevDipRsi <= MODC_RSI_LOW) &&
-      (modCRecLow >= modCPrevDipLow - MODC_UNDERCUT) &&
-      (modCRecLow <= modCPrevDipLow + MODC_HL_MAX_OFFSET) &&
-      (modCRecRsiL >= modCPrevDipRsi + MODC_MIN_RSI_DIV) &&
-      (rsi14Arr[L] <= MODC_MAX_ENTRY_RSI_LONG) &&
-      (c1.close > modCHhBrk) &&
-      (c1.close > modCUpEmaReq) &&
-      (c1.close > c1.open) &&
-      (bodySize >= MODC_MIN_CONFIRM_BODY) &&
-      (goldData.bid >= modCUpEmaReq);
-
-    const modCTopConfirmed =
-      MODC_ENABLED &&
-      !modADipConfirmed &&
-      !modATopConfirmed &&
-      !modBDipConfirmed &&
-      !modBTopConfirmed &&
-      !modCDipConfirmed &&
-      !sellDirLockedBySl &&
-      (waveRange >= MODC_MIN_WAVE) &&
-      (ema50Now < ema200Now) &&
-      (modCPrevTopRsi >= MODC_RSI_HIGH) &&
-      (modCRecHigh <= modCPrevTopHigh + MODC_UNDERCUT) &&
-      (modCRecHigh >= modCPrevTopHigh - MODC_HL_MAX_OFFSET) &&
-      (modCRecRsiH <= modCPrevTopRsi - MODC_MIN_RSI_DIV) &&
-      (rsi14Arr[L] >= MODC_MIN_ENTRY_RSI_SHORT) &&
-      (c1.close < modCLlBrk) &&
-      (c1.close < modCDnEmaReq) &&
-      (c1.close < c1.open) &&
-      (bodySize >= MODC_MIN_CONFIRM_BODY) &&
-      (goldData.ask <= modCDnEmaReq);
-
-    const anyDipConfirmed = modADipConfirmed || modBDipConfirmed || modCDipConfirmed;
-    const anyTopConfirmed = modATopConfirmed || modBTopConfirmed || modCTopConfirmed;
-
-    let newSignal = null;
-
-    if (anyDipConfirmed || anyTopConfirmed) {
-      const isBuy = anyDipConfirmed;
-      const isModC = isBuy ? modCDipConfirmed : modCTopConfirmed;
-      const isModB = !isModC && (isBuy ? modBDipConfirmed : modBTopConfirmed);
-      const entry = isBuy ? goldData.ask : goldData.bid;
-
-      let activeBrakeVal = isBuy ? reqLongBrakeEma : reqShortBrakeEma;
-      let brakeLabel = (isBuy && bearStaircase) || (!isBuy && bullStaircase)
-        ? `EMA50 Merdiven & ${V7_STRUCT_LOOKBACK}m Boyun`
-        : `EMA20 & ${V7_STRUCT_LOOKBACK}m Boyun`;
-
-      if (isModB) {
-        activeBrakeVal = isBuy ? allEmaHigh : allEmaLow;
-        brakeLabel = `Modül B Üçlü EMA & ${MODB_COIL_LEN}m Yay Kırılımı`;
-      } else if (isModC) {
-        activeBrakeVal = isBuy ? modCUpEmaReq : modCDnEmaReq;
-        brakeLabel = `Modül C 55m/12m Salınım & RSI(${isBuy ? '<=65' : '>=35'}) Kalkanı`;
-      }
-
-      const engineModule = isModC
-        ? "MOD_C_REAL_SWING"
-        : (isModB ? "MOD_B_ACTIVE_COIL" : "MOD_A_TWIN_V76");
-
-      const setupType = isModC
-        ? (isBuy ? "MOD_C_SALINIM_LONG" : "MOD_C_SALINIM_SHORT")
-        : (isModB
-          ? (isBuy ? "MOD_B_YAY_LONG" : "MOD_B_YAY_SHORT")
-          : (isBuy ? "V7_6_DIP_LONG" : "V7_6_TEPE_SHORT"));
-
-      const rsiL1 = isModC
-        ? (isBuy ? modCPrevDipRsi : modCPrevTopRsi)
-        : (isModB ? (isBuy ? modBPrevDipRsi : modBPrevTopRsi) : (isBuy ? prevDipRsi : prevTopRsi));
-      const rsiL2 = isModC
-        ? (isBuy ? modCRecRsiL : modCRecRsiH)
-        : (isModB ? (isBuy ? modBRecRsiL : modBRecRsiH) : (isBuy ? recRsiL : recRsiH));
-      const refExt = isModC
-        ? (isBuy ? modCRecLow : modCRecHigh)
-        : (isModB ? (isBuy ? modBRecLow : modBRecHigh) : (isBuy ? recLow : recHigh));
-
-      newSignal = {
-        id: `gold_${Date.now()}`,
-        symbol: MT5_SYMBOL,
-        source: goldData.source,
-        engineModule,
-        setupType,
-        direction: isBuy ? "BUY" : "SELL",
-        lotSize: LOT_SIZE,
-        entry: parseFloat(entry.toFixed(2)),
-        tpDist: V7_TP_DOLLAR,
-        slDist: V7_SL_DOLLAR,
-        tp: parseFloat((isBuy ? entry + V7_TP_DOLLAR : entry - V7_TP_DOLLAR).toFixed(2)),
-        sl: parseFloat((isBuy ? entry - V7_SL_DOLLAR : entry + V7_SL_DOLLAR).toFixed(2)),
-        stepLocks: V7_STEP_LOCKS,
-        waveRange: parseFloat(waveRange.toFixed(2)),
-        ema20: parseFloat(ema20Now.toFixed(2)),
-        ema50: parseFloat(ema50Now.toFixed(2)),
-        ema200: parseFloat(ema200Now.toFixed(2)),
-        brakeEma: parseFloat(activeBrakeVal.toFixed(2)),
-        brakeLabel,
-        rsiLeg1: parseFloat(rsiL1.toFixed(1)),
-        rsiLeg2: parseFloat(rsiL2.toFixed(1)),
-        refExtreme: parseFloat(refExt.toFixed(2)),
-        status: "OPEN",
-        vpsExecuted: false,
-        createdAt: Date.now()
-      };
-    }
-
-    if (!newSignal) {
-      return res.status(200).json({
-        status: "SCANNING_TRIPLE_ENGINE_V7_8_5_TP11",
-        bid: goldData.bid,
-        ask: goldData.ask,
-        spread: goldData.spread,
-        lotSize: LOT_SIZE,
-        tpDollar: V7_TP_DOLLAR,
-        slDollar: V7_SL_DOLLAR,
-        moduleA: `${V7_LEG1_LOOKBACK}m/${V7_REC_LOOKBACK}m Twin`,
-        moduleB: `${MODB_LEG1_LOOKBACK}m/${MODB_COIL_LEN}m ActiveCoil`,
-        moduleC: `${MODC_LEG1_LOOKBACK}m/${MODC_LEG2_LEN}m RealSwing(RSI<=65/>=35)`,
-        waveRange120m: parseFloat(waveRange.toFixed(2)),
-        ema20: parseFloat(ema20Now.toFixed(2)),
-        ema50: parseFloat(ema50Now.toFixed(2)),
-        ema200: parseFloat(ema200Now.toFixed(2)),
-        ema200Slope30m: parseFloat(ema200Slope30m.toFixed(2)),
-        bullStaircase,
-        bearStaircase,
-        buyDirLockedBySl,
-        sellDirLockedBySl,
-        rsi14: parseFloat(rsi14Arr[L].toFixed(1)),
-        mode: "XM_TRIPLE_ENGINE_V7_8_5_TP11"
-      });
-    }
-
-    // =========================================================================
-    // MODÜL 3: SİNYALİ FIREBASE'E YAZ VE TELEGRAM BİLDİRİMİ GÖNDER
+    // MODÜL 4: SİNYALİ FIREBASE'E YAZ VE TELEGRAM BİLDİRİMİ GÖNDER
     // =========================================================================
     await Promise.all([
-      fetch(`${FIREBASE_BASE_URL}/gold_signals/${newSignal.id}.json`, {
+      fetch(`${FIREBASE_BASE_URL}/gold_signals/${triggeredSignal.id}.json`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newSignal)
+        body: JSON.stringify(triggeredSignal)
       }),
       fetch(`${FIREBASE_BASE_URL}/last_gold_signal_ts.json`, {
         method: 'PUT',
@@ -859,9 +885,9 @@ export default async function handler(req, res) {
       })
     ]);
 
-    const isBuy = newSignal.direction === "BUY";
-    const isModC = newSignal.engineModule === "MOD_C_REAL_SWING";
-    const isModB = newSignal.engineModule === "MOD_B_ACTIVE_COIL";
+    const isBuy = triggeredSignal.direction === "BUY";
+    const isModC = triggeredSignal.engineModule === "MOD_C_REAL_SWING";
+    const isModB = triggeredSignal.engineModule === "MOD_B_ACTIVE_COIL";
 
     const titleTag = isModC
       ? `MODÜL C GERÇEK SALINIM (${MODC_LEG1_LOOKBACK}m/${MODC_LEG2_LEN}m)`
@@ -875,20 +901,20 @@ export default async function handler(req, res) {
         ? (isBuy ? '🟢 YÜKSEK DİP YAY LONG (BUY)' : '🔴 DÜŞÜK TEPE YAY SHORT (SELL)')
         : (isBuy ? '🟢 DİP TEYİT LONG (BUY)' : '🔴 TEPE TEYİT SHORT (SELL)'));
 
-    const expectedWinUsd = (newSignal.tpDist * LOT_SIZE * 100).toFixed(0);
-    const expectedSlUsd = (newSignal.slDist * LOT_SIZE * 100).toFixed(0);
+    const expectedWinUsd = (triggeredSignal.tpDist * LOT_SIZE * 100).toFixed(0);
+    const expectedSlUsd = (triggeredSignal.slDist * LOT_SIZE * 100).toFixed(0);
 
     const entryMsg =
       `🏆 <b>XAUUSD (GOLD) | ${titleTag}</b>\n` +
       `━━━━━━━━━━━━━━━━━━━━\n` +
       `🧭 <b>İşlem Yönü:</b> ${dirLabel}\n` +
-      `📐 <b>120m Dalga / 2.Ayak Ucu:</b> <code>$${newSignal.waveRange.toFixed(2)}</code> | Uç: <code>$${newSignal.refExtreme.toFixed(2)}</code>\n` +
-      `🛡️ <b>Kalkan (${newSignal.brakeLabel}):</b> <code>$${newSignal.brakeEma.toFixed(2)}</code> Onaylandı\n` +
-      `📉 <b>RSI(14) Güçlenmesi:</b> 1.Ayak <code>${newSignal.rsiLeg1}</code> ➔ 2.Ayak <code>${newSignal.rsiLeg2}</code>\n` +
+      `📐 <b>120m Dalga / 2.Ayak Ucu:</b> <code>$${triggeredSignal.waveRange.toFixed(2)}</code> | Uç: <code>$${triggeredSignal.refExtreme.toFixed(2)}</code>\n` +
+      `🛡️ <b>Kalkan (${triggeredSignal.brakeLabel}):</b> <code>$${triggeredSignal.brakeEma.toFixed(2)}</code> Onaylandı\n` +
+      `📉 <b>RSI(14) Güçlenmesi:</b> 1.Ayak <code>${triggeredSignal.rsiLeg1}</code> ➔ 2.Ayak <code>${triggeredSignal.rsiLeg2}</code>\n` +
       `━━━━━━━━━━━━━━━━━━━━\n` +
-      `💵 <b>XM Giriş Fiyatı:</b> <code>$${newSignal.entry.toFixed(2)}</code>\n` +
-      `🎯 <b>Sabit Tek TP (+$${newSignal.tpDist.toFixed(2)}):</b> <code>$${newSignal.tp.toFixed(2)}</code> (+$${expectedWinUsd})\n` +
-      `🛑 <b>Sıkı Dip/Tepe SL (-$${newSignal.slDist.toFixed(2)}):</b> <code>$${newSignal.sl.toFixed(2)}</code> (-$${expectedSlUsd})\n` +
+      `💵 <b>XM Giriş Fiyatı:</b> <code>$${triggeredSignal.entry.toFixed(2)}</code>\n` +
+      `🎯 <b>Sabit Tek TP (+$${triggeredSignal.tpDist.toFixed(2)}):</b> <code>$${triggeredSignal.tp.toFixed(2)}</code> (+$${expectedWinUsd})\n` +
+      `🛑 <b>Sıkı Dip/Tepe SL (-$${triggeredSignal.slDist.toFixed(2)}):</b> <code>$${triggeredSignal.sl.toFixed(2)}</code> (-$${expectedSlUsd})\n` +
       `━━━━━━━━━━━━━━━━━━━━\n` +
       `🤖 <i>XM Global MT5 köprüsü ${LOT_SIZE.toFixed(2)} Lot işledi; sabit +$11 TP / -$6 SL devrede!</i>`;
 
@@ -896,8 +922,8 @@ export default async function handler(req, res) {
 
     return res.status(200).json({
       success: true,
-      mode: "XM_TRIPLE_ENGINE_V7_8_5_TP11",
-      signal: newSignal
+      mode: "XM_TRIPLE_ENGINE_V7_8_6_TP11_SYNC",
+      signal: triggeredSignal
     });
 
   } catch (error) {
