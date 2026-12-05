@@ -499,7 +499,7 @@ export default async function handler(req, res) {
       });
     }
 
-    // --- KATMAN 1: M15 PUSULA (TREND VEYA LİKİDİTE SÜPÜRMESİ) ---
+    // --- KATMAN 1: M15 PUSULA (TREND + M15 RSI DÖNÜŞ ONAYLI LİKİDİTE SÜPÜRMESİ) ---
     const L15 = m15Bars.length - 1;
     const c15Arr = m15Bars.map(b => b.close);
     const e20_15 = calculateEMAArray(c15Arr, 20);
@@ -515,8 +515,8 @@ export default async function handler(req, res) {
 
     const m15TrL = (m15Cur.close > e50_15[L15]) && (e20_15[L15] > e50_15[L15]);
     const m15TrS = (m15Cur.close < e50_15[L15]) && (e20_15[L15] < e50_15[L15]);
-    const m15SwL = ((m15Cur.low <= ll15_8) && (m15Cur.close > ll15_8)) || (minR15_3 <= M15_RSI_LOW);
-    const m15SwS = ((m15Cur.high >= hh15_8) && (m15Cur.close < hh15_8)) || (maxR15_3 >= M15_RSI_HIGH);
+    const m15SwL = ((m15Cur.low <= ll15_8) && (m15Cur.close > ll15_8)) || (minR15_3 <= M15_RSI_LOW && r14_15[L15] > r14_15[L15 - 1]);
+    const m15SwS = ((m15Cur.high >= hh15_8) && (m15Cur.close < hh15_8)) || (maxR15_3 >= M15_RSI_HIGH && r14_15[L15] < r14_15[L15 - 1]);
 
     const m15AllowL = m15TrL || m15SwL;
     const m15AllowS = m15TrS || m15SwS;
