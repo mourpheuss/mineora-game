@@ -353,8 +353,12 @@ export default async function handler(req, res) {
 
       const activeSlPrice = Number(sig.mt5SlPrice || sig.sl);
       const targetTp = Number(sig.tpDist || Math.abs(sig.tp - sig.entry));
-      const currentSlHit = isBuy ? (goldData.bid <= activeSlPrice - 0.35) : (goldData.ask >= activeSlPrice + 0.35);
       const isClosedOnMt5 = sig.mt5Closed === true;
+
+      // MT5'te işlenmiş emirlerde bridge'in resmi kapanış (mt5Closed) kaydını bekler (çift/erken mesaj önlenir)
+      if (isExecutedOnMt5 && !isClosedOnMt5) {
+        continue;
+      }
 
       const realizedMove = isClosedOnMt5 && sig.mt5RealizedDollar !== undefined
         ? Number(sig.mt5RealizedDollar)
@@ -363,8 +367,8 @@ export default async function handler(req, res) {
         ? Number(sig.mt5ClosePrice)
         : closeCheckPrice;
 
-      const fallbackTpHit = !isExecutedOnMt5 ? (diffDollar >= targetTp) : (diffDollar >= targetTp + 0.35);
-      const fallbackSlHit = !isExecutedOnMt5 ? (isBuy ? goldData.bid <= activeSlPrice : goldData.ask >= activeSlPrice) : currentSlHit;
+      const fallbackTpHit = !isExecutedOnMt5 && (diffDollar >= targetTp);
+      const fallbackSlHit = !isExecutedOnMt5 && (isBuy ? goldData.bid <= activeSlPrice : goldData.ask >= activeSlPrice);
 
       // KÂRLI / İZ SÜREN / KİLİT KAPANIŞI
       if ((isClosedOnMt5 && realizedMove >= -0.05) || (fallbackTpHit && realizedMove >= 0) || (fallbackSlHit && realizedMove >= 0)) {
@@ -376,7 +380,9 @@ export default async function handler(req, res) {
           : (cleanRealized * usedLot * 100);
 
         let tpLabel = "İZ SÜREN / KADEMELİ KÂR KİLİDİ KAPANDI 🎯";
-        if (cleanRealized >= targetTp - 0.80) {
+        if (sig.mt5CloseReason === 'FRIDAY_0030_CLOSE') {
+          tpLabel = "CUMA 00:30 HAFTA SONU KÂR KAPANIŞI 🎯";
+        } else if (cleanRealized >= targetTp - 0.80) {
           tpLabel = "MAKSİMUM TREND HEDEFİ (TP +$65) GELDİ 🚀";
         } else if (cleanRealized >= 16.0) {
           tpLabel = "İZ SÜREN DALGA KÂRI ALINDI 🚀";
@@ -402,7 +408,7 @@ export default async function handler(req, res) {
         continue;
       }
 
-      // STOP-LOSS KAPANIŞI
+      // STOP-LOSS / HAFTA SONU KAPANIŞI
       if ((isClosedOnMt5 && realizedMove < -0.05) || (fallbackSlHit && realizedMove < -0.05)) {
         const closedAtNow = Date.now();
         const cleanRealized = parseFloat(realizedMove.toFixed(2));
@@ -411,10 +417,14 @@ export default async function handler(req, res) {
           ? Number(sig.mt5ProfitUsd)
           : (cleanRealized * usedLot * 100);
         const targetSlDist = Number(sig.slDist || MAX_SL_DOLLAR);
-        const isFullSl = Math.abs(cleanRealized) >= (targetSlDist - 1.50);
+        const isWeekendExit = sig.mt5CloseReason === 'FRIDAY_0030_CLOSE';
+        const isFullSl = !isWeekendExit && (Math.abs(cleanRealized) >= (targetSlDist - 1.50));
         const finalStatus = isFullSl ? 'SL_HIT' : 'TIME_EXIT';
 
-        const slTitle = isFullSl ? "DİNAMİK M5-ATR STOP KAPANIŞI" : "MANUEL / KISMİ ZARAR KAPANIŞI";
+        const slTitle = isWeekendExit
+          ? "CUMA 00:30 HAFTA SONU KAPANIŞI"
+          : (isFullSl ? "DİNAMİK M5-ATR STOP KAPANIŞI" : "MANUEL / KISMİ ZARAR KAPANIŞI");
+
         const slMsg =
           `🛑 <b>XAUUSD (GOLD) | ${slTitle}</b>\n` +
           `━━━━━━━━━━━━━━━━━━━━\n` +
