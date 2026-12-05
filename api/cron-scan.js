@@ -5,7 +5,7 @@ export const config = {
 export default async function handler(req, res) {
   try {
     // =========================================================================
-    // 0. TELEGRAM, FIREBASE & XM GLOBAL MT5 PARAMETRELERİ (3-KATMAN M15+M5->M1)
+    // 0. TELEGRAM, FIREBASE & XM GLOBAL MT5 PARAMETRELERİ (3-KATMAN SEÇENEK 4)
     // =========================================================================
     const TG_BOT_TOKEN = "8682225307:AAHaa-hieKBBluU6uZ2_-OgSPxGR7OwMssE";
     const TG_CHANNEL_ID = "-1004404988937";
@@ -26,12 +26,12 @@ export default async function handler(req, res) {
     const M15_RSI_LOW = 35.0;                     // M15 DİP LİKİDİTE SÜPÜRME RSI EŞİĞİ
     const M15_RSI_HIGH = 65.0;                    // M15 TEPE LİKİDİTE SÜPÜRME RSI EŞİĞİ
 
-    // DİNAMİK M5-ATR STOP & KADEMELİ İZ SÜREN KÂR KİLİDİ
+    // DİNAMİK M5-ATR STOP, BAŞABAŞ (+$8.50->+$0.50) & KADEMELİ İZ SÜREN KÂR KİLİDİ
     const TP_DOLLAR = 65.00;                      // MAKSİMUM TREND TP HEDEFİ (+$65.00 ONS)
     const ATR_MULT_SL = 2.20;                     // DİNAMİK M5-ATR STOP ÇARPANI
     const MIN_SL_DOLLAR = 8.00;                   // MİNİMUM STOP-LOSS (-$8.00 ONS)
     const MAX_SL_DOLLAR = 10.00;                  // MAKSİMUM STOP-LOSS (-$10.00 ONS)
-    const STEP_LOCKS = [[12.0, 4.0], [20.0, 13.0]];
+    const STEP_LOCKS = [[8.5, 0.5], [12.0, 4.0], [20.0, 13.0]];
     const TRAIL_START = 28.00;                    // +$28 KÂRDAN İTİBAREN İZ SÜREN STOP
     const TRAIL_GAP = 11.00;                      // ZİRVEDEN $11 GERİDEN TAKİP MESAFESİ
     const MAX_HOLD_MINUTES = 9999;                // SÜRE ZORLAMASI KAPALI
@@ -246,7 +246,7 @@ export default async function handler(req, res) {
             totalDollarMove += move;
             totalNetUsd += usdVal;
           } else if (s.status === 'SL_HIT' || s.status === 'TIME_EXIT') {
-            if (move >= 0) tpCount++;
+            if (move >= -0.05) tpCount++;
             else slCount++;
             totalDollarMove += move;
             totalNetUsd += usdVal;
@@ -263,7 +263,7 @@ export default async function handler(req, res) {
           `📊 <b>GÜNLÜK XAUUSD SİNYAL ÖZETİ (${reportDateKey})</b>\n` +
           `━━━━━━━━━━━━━━━━━━━━\n` +
           `📌 <b>Toplam İşlenen Sinyal:</b> ${daySignals.length} Adet\n` +
-          `🎯 <b>Kârlı / İz Süren Kapanış:</b> ${tpCount} Adet\n` +
+          `🎯 <b>Kârlı / Başabaş / İz Süren:</b> ${tpCount} Adet\n` +
           `🛑 <b>Stop-Loss (SL):</b> ${slCount} Adet\n` +
           `⏳ <b>Açık Kalan:</b> ${openCount} Adet\n` +
           `📈 <b>Başarı Oranı:</b> %${winRate}\n` +
@@ -324,7 +324,7 @@ export default async function handler(req, res) {
     const lastScannedM5Ts = Number(await lbRes.json()) || 0;
 
     // =========================================================================
-    // MODÜL 1: AÇIK POZİSYON KONTROLÜ (KADEMELİ KİLİT / İZ SÜREN / SL)
+    // MODÜL 1: AÇIK POZİSYON KONTROLÜ (BAŞABAŞ / KADEMELİ KİLİT / İZ SÜREN / SL)
     // =========================================================================
     let openCount = 0;
 
@@ -355,7 +355,6 @@ export default async function handler(req, res) {
       const targetTp = Number(sig.tpDist || Math.abs(sig.tp - sig.entry));
       const isClosedOnMt5 = sig.mt5Closed === true;
 
-      // MT5'te işlenmiş emirlerde bridge'in resmi kapanış (mt5Closed) kaydını bekler (çift/erken mesaj önlenir)
       if (isExecutedOnMt5 && !isClosedOnMt5) {
         continue;
       }
@@ -370,7 +369,7 @@ export default async function handler(req, res) {
       const fallbackTpHit = !isExecutedOnMt5 && (diffDollar >= targetTp);
       const fallbackSlHit = !isExecutedOnMt5 && (isBuy ? goldData.bid <= activeSlPrice : goldData.ask >= activeSlPrice);
 
-      // KÂRLI / İZ SÜREN / KİLİT KAPANIŞI
+      // KÂRLI / BAŞABAŞ / İZ SÜREN / KİLİT KAPANIŞI
       if ((isClosedOnMt5 && realizedMove >= -0.05) || (fallbackTpHit && realizedMove >= 0) || (fallbackSlHit && realizedMove >= 0)) {
         const closedAtNow = Date.now();
         const cleanRealized = parseFloat(realizedMove.toFixed(2));
@@ -386,6 +385,8 @@ export default async function handler(req, res) {
           tpLabel = "MAKSİMUM TREND HEDEFİ (TP +$65) GELDİ 🚀";
         } else if (cleanRealized >= 16.0) {
           tpLabel = "İZ SÜREN DALGA KÂRI ALINDI 🚀";
+        } else if (cleanRealized <= 1.20) {
+          tpLabel = "BAŞABAŞ KORUMASI (+$0.50 ONS) ZARARSIZ KAPANDI 🛡️";
         }
 
         const tpMsg =
@@ -451,19 +452,18 @@ export default async function handler(req, res) {
         bid: goldData.bid,
         ask: goldData.ask,
         lotSize: LOT_SIZE,
-        mode: "XM_3_LAYER_M15_M5_M1"
+        mode: "XM_3_LAYER_M15_M5_M1_OPT4"
       });
     }
 
     // =========================================================================
     // MODÜL 2: 3-KATMANLI (M15 PUSULA + M5 KURULUM + M1 SNIPER TETİK) TARAMASI
     // =========================================================================
-    // İŞLEM GÜNLERİNDE GECE 00:30 - 02:00 (TR) GÜNLÜK KAPANIŞ / ROLLOVER KİLİDİ
     if (hourDec >= DAILY_CLOSE_LOCK_START && hourDec < DAILY_CLOSE_LOCK_END) {
       return res.status(200).json({
         status: "DAILY_CLOSE_ROLLOVER_LOCK",
         windowTr: "00:30-02:00",
-        mode: "XM_3_LAYER_M15_M5_M1"
+        mode: "XM_3_LAYER_M15_M5_M1_OPT4"
       });
     }
 
@@ -481,27 +481,26 @@ export default async function handler(req, res) {
       return res.status(200).json({
         status: "DOUBLE_SL_30M_COOLDOWN",
         remainingMinutes: remainMin,
-        mode: "XM_3_LAYER_M15_M5_M1"
+        mode: "XM_3_LAYER_M15_M5_M1_OPT4"
       });
     }
 
     if (Date.now() - lastSignalTimestamp < SIGNAL_COOLDOWN_MS) {
-      return res.status(200).json({ status: "COOLDOWN", mode: "XM_3_LAYER_M15_M5_M1" });
+      return res.status(200).json({ status: "COOLDOWN", mode: "XM_3_LAYER_M15_M5_M1_OPT4" });
     }
 
     if (goldData.spread > MAX_ALLOWED_SPREAD) {
       return res.status(200).json({
         status: "HIGH_SPREAD_FILTERED",
         spread: goldData.spread,
-        mode: "XM_3_LAYER_M15_M5_M1"
+        mode: "XM_3_LAYER_M15_M5_M1_OPT4"
       });
     }
 
-    // MUM VERİ ÇEKMEDEN & AÇILIŞ GAP BOŞLUĞU DOLMADAN GÜNE BAŞLAMAMA KORUMASI
     const currentCandle = candles[candles.length - 1];
     const windowSpanMs = currentCandle.time - candles[candles.length - 21].time;
     if (windowSpanMs > MAX_WINDOW_GAP_MS) {
-      return res.status(200).json({ status: "MARKET_OPEN_WARMUP", mode: "XM_3_LAYER_M15_M5_M1" });
+      return res.status(200).json({ status: "MARKET_OPEN_WARMUP", mode: "XM_3_LAYER_M15_M5_M1_OPT4" });
     }
 
     const closedM1 = candles.slice(0, candles.length - 1);
@@ -514,7 +513,7 @@ export default async function handler(req, res) {
         m1: closedM1.length,
         m5: m5Bars.length,
         m15: m15Bars.length,
-        mode: "XM_3_LAYER_M15_M5_M1"
+        mode: "XM_3_LAYER_M15_M5_M1_OPT4"
       });
     }
 
@@ -540,7 +539,7 @@ export default async function handler(req, res) {
     const m15AllowL = m15TrL || m15SwL;
     const m15AllowS = m15TrS || m15SwS;
 
-    // --- KATMAN 2: M5 KURULUM BÖLGESİ (KURULUM A: DÖNÜŞ + KURULUM B: PULLBACK) ---
+    // --- KATMAN 2: M5 KURULUM BÖLGESİ (M5 KAPANIS > M5 EMA20 ONAYLI) ---
     const L5 = m5Bars.length - 1;
     const m5Cur = m5Bars[L5];
     const c5Arr = m5Bars.map(b => b.close);
@@ -600,9 +599,9 @@ export default async function handler(req, res) {
     const setAL = (leg1RL <= 38.0) && (recL <= leg1L + 2.0) && (recL >= leg1L - 1.5) && (recRL >= leg1RL + 2.0) && (m5Cur.close > e20_5[L5]) && (m5Cur.close > m5Cur.open) && (r14_5[L5] >= 45.0) && (r14_5[L5] <= 68.0);
     const setAS = (leg1RH >= 62.0) && (recH >= leg1H - 2.0) && (recH <= leg1H + 1.5) && (recRH <= leg1RH - 2.0) && (m5Cur.close < e20_5[L5]) && (m5Cur.close < m5Cur.open) && (r14_5[L5] <= 55.0) && (r14_5[L5] >= 32.0);
 
-    // Kurulum B: Aktif M5 Trendinde EMA 20 - EMA 50 Arası Pullback
-    const setBL = (e20_5[L5] > e50_5[L5]) && (m5AdxNow >= 20.0) && (m5Cur.low <= e20_5[L5] + 0.30 * m5AtrNow) && (m5Cur.close >= e50_5[L5]) && (r14_5[L5] >= 44.0) && (r14_5[L5] <= 60.0);
-    const setBS = (e20_5[L5] < e50_5[L5]) && (m5AdxNow >= 20.0) && (m5Cur.high >= e20_5[L5] - 0.30 * m5AtrNow) && (m5Cur.close <= e50_5[L5]) && (r14_5[L5] <= 56.0) && (r14_5[L5] >= 40.0);
+    // Kurulum B (Seçenek 4): Aktif M5 Trendinde Pullback + M5 Kapanış M5 EMA 20 Doğru Tarafında Olmalı
+    const setBL = (e20_5[L5] > e50_5[L5]) && (m5AdxNow >= 20.0) && (m5Cur.low <= e20_5[L5] + 0.30 * m5AtrNow) && (m5Cur.close > e20_5[L5]) && (r14_5[L5] >= 44.0) && (r14_5[L5] <= 60.0);
+    const setBS = (e20_5[L5] < e50_5[L5]) && (m5AdxNow >= 20.0) && (m5Cur.high >= e20_5[L5] - 0.30 * m5AtrNow) && (m5Cur.close < e20_5[L5]) && (r14_5[L5] <= 56.0) && (r14_5[L5] >= 40.0);
 
     const m5SetupL = setAL || setBL;
     const m5SetupS = setAS || setBS;
@@ -629,7 +628,7 @@ export default async function handler(req, res) {
 
     if (!goLong && !goShort) {
       return res.status(200).json({
-        status: "SCANNING_3_LAYER_M1",
+        status: "SCANNING_3_LAYER_M1_OPT4",
         bid: goldData.bid,
         ask: goldData.ask,
         spread: goldData.spread,
@@ -644,7 +643,7 @@ export default async function handler(req, res) {
         m1Rsi: parseFloat(r14_1[L1].toFixed(1)),
         buyDirLockedBySl,
         sellDirLockedBySl,
-        mode: "XM_3_LAYER_M15_M5_M1"
+        mode: "XM_3_LAYER_M15_M5_M1_OPT4"
       });
     }
 
@@ -730,7 +729,7 @@ export default async function handler(req, res) {
       `━━━━━━━━━━━━━━━━━━━━\n` +
       `💵 <b>XM Giriş Fiyatı:</b> <code>$${newSignal.entry.toFixed(2)}</code>\n` +
       `🛑 <b>Dinamik M5-ATR SL (-$${dynSlDist.toFixed(2)}):</b> <code>$${newSignal.sl.toFixed(2)}</code> (-$${expectedSlUsd})\n` +
-      `🔒 <b>Kademeli Kilit:</b> <code>+$12➔+$4 | +$20➔+$13</code>\n` +
+      `🛡️ <b>Başabaş & Kilit:</b> <code>+$8.50➔+$0.50 | +$12➔+$4 | +$20➔+$13</code>\n` +
       `🚀 <b>İz Süren Stop:</b> <code>+$28 sonrası $11 geriden takip (Max TP +$65)</code>\n` +
       `━━━━━━━━━━━━━━━━━━━━\n` +
       `🤖 <i>XM Global MT5 köprüsü ${LOT_SIZE.toFixed(2)} Lot işledi; 0.5 sn iz süren kâr kilidi devrede!</i>`;
@@ -739,7 +738,7 @@ export default async function handler(req, res) {
 
     return res.status(200).json({
       success: true,
-      mode: "XM_3_LAYER_M15_M5_M1",
+      mode: "XM_3_LAYER_M15_M5_M1_OPT4",
       signal: newSignal
     });
 
