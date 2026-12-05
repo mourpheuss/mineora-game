@@ -14,7 +14,7 @@ export default async function handler(req, res) {
 
     const MT5_SYMBOL = "GOLD";
     const LOT_SIZE = 0.50;                        // CANLI LOT: 0.50 LOT SABİT
-    const MAX_ALLOWED_SPREAD = 0.80;              // MAKS. CANLI XM SPREAD ($0.80)
+    const MAX_ALLOWED_SPREAD = 0.80;              // MAKS. CANLI XM SPREAD ($0.80 - ASYA DAHİL)
 
     // 3-KATMANLI (M15 PUSULA + M5 KURULUM + M1 SNIPER TETİK) PARAMETRELERİ
     const M1_BREAK_LEN = 5;                       // M1 KISA KUTU KIRILIM PENCERESİ (5 MUM)
@@ -36,9 +36,11 @@ export default async function handler(req, res) {
     const TRAIL_GAP = 11.00;                      // ZİRVEDEN $11 GERİDEN TAKİP MESAFESİ
     const MAX_HOLD_MINUTES = 9999;                // SÜRE ZORLAMASI KAPALI
 
+    const DAILY_CLOSE_LOCK_START = 0.50;          // GECE 00:30 (TR) GÜNLÜK KAPANIŞ KİLİDİ BAŞLANGICI
+    const DAILY_CLOSE_LOCK_END = 2.00;            // GECE 02:00 (TR) YENİ GÜN AÇILIŞ SAATİ
     const SIGNAL_COOLDOWN_MS = 20 * 60 * 1000;    // SİNYALLER ARASI 20 DK SOĞUMA
     const DOUBLE_SL_COOLDOWN_MS = 30 * 60 * 1000; // ÜST ÜSTE 2 SL SONRASI 30 DK MOLA
-    const MAX_WINDOW_GAP_MS = 35 * 60 * 1000;     // AÇILIŞ GAP MUMU KORUMASI
+    const MAX_WINDOW_GAP_MS = 35 * 60 * 1000;     // AÇILIŞ GAP MUMU KORUMASI (20 TAZE MUM)
     const MAX_FEED_STALE_MS = 35 * 1000;          // XM VERİSİ 35 SN'DEN ESKİYSE BEKLE
 
     async function sendTelegramAlert(text) {
@@ -273,8 +275,9 @@ export default async function handler(req, res) {
       }
     }
 
-    if (dayOfWeek === 0 || dayOfWeek === 6) {
-      return res.status(200).json({ status: "WEEKEND_CLOSED", message: "Hafta sonu altın piyasası kapalı." });
+    // PAZAR GÜNÜ VE CUMARTESİ (CUMA GECE 00:30 SONRASI DAHİL) PİYASA KAPALI
+    if (dayOfWeek === 0 || (dayOfWeek === 6 && hourDec >= DAILY_CLOSE_LOCK_START)) {
+      return res.status(200).json({ status: "WEEKEND_CLOSED", message: "Hafta sonu (Cuma 00:30 sonrası) altın piyasası kapalı." });
     }
 
     // =========================================================================
@@ -445,8 +448,13 @@ export default async function handler(req, res) {
     // =========================================================================
     // MODÜL 2: 3-KATMANLI (M15 PUSULA + M5 KURULUM + M1 SNIPER TETİK) TARAMASI
     // =========================================================================
-    if (dayOfWeek === 5 && hourDec >= 22.5) {
-      return res.status(200).json({ status: "FRIDAY_CLOSE_LOCK", mode: "XM_3_LAYER_M15_M5_M1" });
+    // İŞLEM GÜNLERİNDE GECE 00:30 - 02:00 (TR) GÜNLÜK KAPANIŞ / ROLLOVER KİLİDİ
+    if (hourDec >= DAILY_CLOSE_LOCK_START && hourDec < DAILY_CLOSE_LOCK_END) {
+      return res.status(200).json({
+        status: "DAILY_CLOSE_ROLLOVER_LOCK",
+        windowTr: "00:30-02:00",
+        mode: "XM_3_LAYER_M15_M5_M1"
+      });
     }
 
     const closedSorted = Object.values(goldSignals)
@@ -479,6 +487,7 @@ export default async function handler(req, res) {
       });
     }
 
+    // MUM VERİ ÇEKMEDEN & AÇILIŞ GAP BOŞLUĞU DOLMADAN GÜNE BAŞLAMAMA KORUMASI
     const currentCandle = candles[candles.length - 1];
     const windowSpanMs = currentCandle.time - candles[candles.length - 21].time;
     if (windowSpanMs > MAX_WINDOW_GAP_MS) {
