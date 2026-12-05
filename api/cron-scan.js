@@ -5,7 +5,7 @@ export const config = {
 export default async function handler(req, res) {
   try {
     // =========================================================================
-    // 0. TELEGRAM, FIREBASE & XM GLOBAL MT5 (5-MOTOR + KİLİTLİ PİRAMİT + EŞZAMANLI DALGA)
+    // 0. TELEGRAM, FIREBASE & XM GLOBAL MT5 (5-MOTOR + PİRAMİT + TUZAK KALKANI)
     // =========================================================================
     const TG_BOT_TOKEN = "8682225307:AAHaa-hieKBBluU6uZ2_-OgSPxGR7OwMssE";
     const TG_CHANNEL_ID = "-1004404988937";
@@ -39,8 +39,15 @@ export default async function handler(req, res) {
     const TRAIL_GAP = 10.00;                      // ZİRVEDEN $10 GERİDEN TAKİP MESAFESİ
     const MAX_HOLD_MINUTES = 9999;
 
+    // SEANS VE TUZAK SAAT KALKANI PENCERELERİ (TSİ / UTC+3)
     const DAILY_CLOSE_LOCK_START = 0.50;          // GECE 00:30 (TR) GÜNLÜK KAPANIŞ KİLİDİ BAŞLANGICI
     const DAILY_CLOSE_LOCK_END = 2.00;            // GECE 02:00 (TR) YENİ GÜN AÇILIŞ SAATİ
+    const TRAP_WINDOWS_TR = [
+      [8.00, 10.00, "08:00-10:00 (Londra Açılış İğnesi Kalkanı)"],
+      [11.00, 14.00, "11:00-14:00 (Londra Öğle Testeresi Kalkanı)"],
+      [18.00, 22.00, "18:00-22:00 (Londra Kapanış Sığ Seans Kalkanı)"]
+    ];
+
     const SIGNAL_COOLDOWN_MS = 8 * 60 * 1000;     // SİNYALLER ARASI 8 DK HIZLI SOĞUMA
     const DOUBLE_SL_COOLDOWN_MS = 30 * 60 * 1000; // ÜST ÜSTE 2 ANA SL SONRASI 30 DK MOLA
     const MAX_WINDOW_GAP_MS = 35 * 60 * 1000;     // AÇILIŞ GAP MUMU KORUMASI (20 TAZE MUM)
@@ -324,7 +331,7 @@ export default async function handler(req, res) {
     const lastSignalTimestamp = Number(await lsRes.json()) || 0;
 
     // =========================================================================
-    // MODÜL 1: AÇIK POZİSYON VE PİRAMİT EMİRLERİ KONTROLÜ
+    // MODÜL 1: AÇIK POZİSYON VE PİRAMİT EMİRLERİ KONTROLÜ (7/24 AKTİF)
     // =========================================================================
     const activeBaseSignals = [];
 
@@ -465,19 +472,34 @@ export default async function handler(req, res) {
         bid: goldData.bid,
         ask: goldData.ask,
         lotSize: LOT_SIZE,
-        mode: "XM_5_MOTOR_PYRAMID_PRO"
+        mode: "XM_5_MOTOR_PYRAMID_SHIELD_PRO"
       });
     }
 
     // =========================================================================
-    // MODÜL 2: 5-MOTORLU DALGA AVCISI TARAMASI (ANA + ARA DALGALAR)
+    // MODÜL 2: TUZAK SAAT KALKANI VE 5-MOTORLU DALGA AVCISI TARAMASI
     // =========================================================================
     if (hourDec >= DAILY_CLOSE_LOCK_START && hourDec < DAILY_CLOSE_LOCK_END) {
       return res.status(200).json({
         status: "DAILY_CLOSE_ROLLOVER_LOCK",
         windowTr: "00:30-02:00",
-        mode: "XM_5_MOTOR_PYRAMID_PRO"
+        mode: "XM_5_MOTOR_PYRAMID_SHIELD_PRO"
       });
+    }
+
+    // YENİ ANA DALGA GİRİŞLERİ İÇİN TAM TUZAK KALKANI (08:00-10:00, 11:00-14:00, 18:00-22:00 TR)
+    // Not: Açık olan pozisyonlar ve piramit eklemeleri bu kalkandan etkilenmez, kârı sürmeye devam eder!
+    for (const [wStart, wEnd, wLabel] of TRAP_WINDOWS_TR) {
+      if (hourDec >= wStart && hourDec < wEnd) {
+        return res.status(200).json({
+          status: "TRAP_SESSION_SHIELD_ACTIVE",
+          windowTr: wLabel,
+          activeLockedWaves: activeBaseSignals.length,
+          bid: goldData.bid,
+          ask: goldData.ask,
+          mode: "XM_5_MOTOR_PYRAMID_SHIELD_PRO"
+        });
+      }
     }
 
     // Yalnızca ANA işlemlerin (isPyramid !== true) üst üste 2 stop olması durumunda 30 dk soğuma
@@ -495,26 +517,26 @@ export default async function handler(req, res) {
       return res.status(200).json({
         status: "DOUBLE_SL_30M_COOLDOWN",
         remainingMinutes: remainMin,
-        mode: "XM_5_MOTOR_PYRAMID_PRO"
+        mode: "XM_5_MOTOR_PYRAMID_SHIELD_PRO"
       });
     }
 
     if (Date.now() - lastSignalTimestamp < SIGNAL_COOLDOWN_MS) {
-      return res.status(200).json({ status: "COOLDOWN_8M", mode: "XM_5_MOTOR_PYRAMID_PRO" });
+      return res.status(200).json({ status: "COOLDOWN_8M", mode: "XM_5_MOTOR_PYRAMID_SHIELD_PRO" });
     }
 
     if (goldData.spread > MAX_ALLOWED_SPREAD) {
       return res.status(200).json({
         status: "HIGH_SPREAD_FILTERED",
         spread: goldData.spread,
-        mode: "XM_5_MOTOR_PYRAMID_PRO"
+        mode: "XM_5_MOTOR_PYRAMID_SHIELD_PRO"
       });
     }
 
     const currentCandle = candles[candles.length - 1];
     const windowSpanMs = currentCandle.time - candles[candles.length - 21].time;
     if (windowSpanMs > MAX_WINDOW_GAP_MS) {
-      return res.status(200).json({ status: "MARKET_OPEN_WARMUP", mode: "XM_5_MOTOR_PYRAMID_PRO" });
+      return res.status(200).json({ status: "MARKET_OPEN_WARMUP", mode: "XM_5_MOTOR_PYRAMID_SHIELD_PRO" });
     }
 
     const closedM1 = candles.slice(0, candles.length - 1);
@@ -527,7 +549,7 @@ export default async function handler(req, res) {
         m1: closedM1.length,
         m5: m5Bars.length,
         m15: m15Bars.length,
-        mode: "XM_5_MOTOR_PYRAMID_PRO"
+        mode: "XM_5_MOTOR_PYRAMID_SHIELD_PRO"
       });
     }
 
@@ -677,7 +699,7 @@ export default async function handler(req, res) {
 
     if (!goLong && !goShort) {
       return res.status(200).json({
-        status: "SCANNING_5_MOTOR_PRO",
+        status: "SCANNING_5_MOTOR_SHIELD_PRO",
         activeLockedWaves: activeBaseSignals.length,
         bid: goldData.bid,
         ask: goldData.ask,
@@ -691,7 +713,7 @@ export default async function handler(req, res) {
         m1Rsi: parseFloat(r14_1[L1].toFixed(1)),
         buyDirLockedBySl,
         sellDirLockedBySl,
-        mode: "XM_5_MOTOR_PYRAMID_PRO"
+        mode: "XM_5_MOTOR_PYRAMID_SHIELD_PRO"
       });
     }
 
@@ -782,6 +804,7 @@ export default async function handler(req, res) {
       `🛑 <b>Dinamik SL (-$${dynSlDist.toFixed(2)}):</b> <code>$${newSignal.sl.toFixed(2)}</code> (-$${expectedSlUsd})\n` +
       `🔒 <b>Kâr Kilitleri:</b> <code>+$12➔+$5 | +$20➔+$14 | +$26 İzSür ($10)</code>\n` +
       `📈 <b>Otomatik Piramit:</b> <code>+$12 ve +$22'de +0.50 Lot Kilitli Ekleme (Max TP +$85)</code>\n` +
+      `🛡️ <b>Tuzak Kalkanı:</b> <code>08-10, 11-14, 18-22 Testere Filtresi Aktif</code>\n` +
       `━━━━━━━━━━━━━━━━━━━━\n` +
       `🤖 <i>XM Global MT5 köprüsü 0.5 sn iz süren kilit ve kademeli dalga büyütme modunda!</i>`;
 
@@ -789,7 +812,7 @@ export default async function handler(req, res) {
 
     return res.status(200).json({
       success: true,
-      mode: "XM_5_MOTOR_PYRAMID_PRO",
+      mode: "XM_5_MOTOR_PYRAMID_SHIELD_PRO",
       signal: newSignal
     });
 
