@@ -45,7 +45,7 @@ export default async function handler(req, res) {
     const MAX_HOLD_MINUTES = 9999;
 
     // SEANS KALKANI & SOĞUMA / SİGORTA PENCERELERİ (TSİ / UTC+3)
-    const DAILY_CLOSE_LOCK_START = 0.50;          // GECE 00:30 (TR) GÜNLÜK KAPANIŞ KİLİDİ BAŞLANGICI
+    const DAILY_CLOSE_LOCK_START = 0.00;          // GECE 00:00 (TR) YENİ GİRİŞ KİLİDİ (SWAP & ROLLOVER ÖNÜ)
     const DAILY_CLOSE_LOCK_END = 2.00;            // GECE 02:00 (TR) YENİ GÜN AÇILIŞ SAATİ
     const TRAP_WINDOWS_TR = [
       [8.00, 14.00, "08:00-14:00 (Avrupa/Londra Açılış İğnesi & Öğle Testeresi Kalkanı)"],
@@ -223,7 +223,7 @@ export default async function handler(req, res) {
     const hourUtc3 = nowUtc3.getUTCHours();
     const minUtc3 = nowUtc3.getUTCMinutes();
     const hourDec = hourUtc3 + minUtc3 / 60;
-    const isWeekendClosed = (dayOfWeek === 0) || (dayOfWeek === 6 && hourDec >= DAILY_CLOSE_LOCK_START);
+    const isWeekendClosed = (dayOfWeek === 0) || (dayOfWeek === 6);
 
     // =========================================================================
     // 1. CANLI XM GLOBAL MT5 MUM VE SİNYAL DURUMU OKUMA
@@ -469,7 +469,7 @@ export default async function handler(req, res) {
     }
 
     if (isWeekendClosed) {
-      return res.status(200).json({ status: "WEEKEND_CLOSED", message: "Hafta sonu (Cuma 00:30 sonrası) altın piyasası kapalı." });
+      return res.status(200).json({ status: "WEEKEND_CLOSED", message: "Hafta sonu (Cuma 00:00 sonrası yeni giriş kapalı) altın piyasası beklemede." });
     }
 
     if (!hasValidFeed) {
@@ -501,7 +501,7 @@ export default async function handler(req, res) {
     if (hourDec >= DAILY_CLOSE_LOCK_START && hourDec < DAILY_CLOSE_LOCK_END) {
       return res.status(200).json({
         status: "DAILY_CLOSE_ROLLOVER_LOCK",
-        windowTr: "00:30-02:00",
+        windowTr: "00:00-02:00",
         mode: "XM_5_MOTOR_ULTRA_SHIELD_V3"
       });
     }
