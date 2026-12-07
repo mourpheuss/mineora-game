@@ -101,11 +101,10 @@ export default async function handler(req, res) {
       if (closes.length <= period) return out;
       let gainSum = 0;
       let lossSum = 0;
-      for (let i = 1; i <= period) {
+      for (let i = 1; i <= period; i++) {
         const diff = closes[i] - closes[i - 1];
         if (diff > 0) gainSum += diff;
         else lossSum += -diff;
-        i++;
       }
       let avgGain = gainSum / period;
       let avgLoss = lossSum / period;
