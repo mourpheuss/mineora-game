@@ -48,8 +48,8 @@ export default async function handler(req, res) {
     const DAILY_CLOSE_LOCK_START = 0.00;          // GECE 00:00 (TR) YENİ GİRİŞ KİLİDİ (SWAP & ROLLOVER ÖNÜ)
     const DAILY_CLOSE_LOCK_END = 2.00;            // GECE 02:00 (TR) YENİ GÜN AÇILIŞ SAATİ
     const TRAP_WINDOWS_TR = [
-      [8.00, 14.00, "08:00-14:00 (Avrupa/Londra Açılış İğnesi & Öğle Testeresi Kalkanı)"],
-      [18.00, 22.00, "18:00-22:00 (Londra Kapanış Sığ Seans Kalkanı)"]
+      [7.75, 14.00, "07:45-14:00 (Avrupa/Londra Açılış Önü & Öğle Testeresi Kalkanı)"],
+      [17.75, 22.00, "17:45-22:00 (Londra Kapanış Önü & Sığ Seans Kalkanı)"]
     ];
 
     const SIGNAL_COOLDOWN_MS = 8 * 60 * 1000;          // NORMAL SİNYALLER ARASI 8 DK SOĞUMA
@@ -101,10 +101,11 @@ export default async function handler(req, res) {
       if (closes.length <= period) return out;
       let gainSum = 0;
       let lossSum = 0;
-      for (let i = 1; i <= period; i++) {
+      for (let i = 1; i <= period) {
         const diff = closes[i] - closes[i - 1];
         if (diff > 0) gainSum += diff;
         else lossSum += -diff;
+        i++;
       }
       let avgGain = gainSum / period;
       let avgLoss = lossSum / period;
@@ -870,7 +871,7 @@ export default async function handler(req, res) {
       `🛑 <b>Dinamik SL (-$${dynSlDist.toFixed(2)}):</b> <code>$${newSignal.sl.toFixed(2)}</code> (-$${expectedSlUsd})\n` +
       `🔒 <b>Ön-Kilit & İz:</b> <code>+$11.5➔+$5 | +$19.5➔+$14 | +$26($10) | +$45($6)</code>\n` +
       `📈 <b>Otomatik Piramit:</b> <code>+$11.5 ve +$21.5'ta +0.50 Lot Ekleme</code>\n` +
-      `🛡️ <b>Ultra V3 Zırh:</b> <code>08-14 & 18-22 Kalkan + 3SL Seans Sigortası + Hasat Molası</code>\n` +
+      `🛡️ <b>Ultra V3 Zırh:</b> <code>07:45-14 & 17:45-22 Kalkan + 3SL Seans Sigortası</code>\n` +
       `━━━━━━━━━━━━━━━━━━━━\n` +
       `🤖 <i>XM Global MT5 köprüsü 0.5 sn iz süren kilit ve kademeli dalga büyütme modunda!</i>`;
 
