@@ -5,7 +5,7 @@ export const config = {
 export default async function handler(req, res) {
   try {
     // =========================================================================
-    // 0. TELEGRAM, FIREBASE & XM GLOBAL MT5 (5-MOTOR + SABİT $10 TP + ULTRA V3)
+    // 0. TELEGRAM, FIREBASE & XM GLOBAL MT5 (5-MOTOR + SABİT $6 TP + 1SL 10M/10BAR)
     // =========================================================================
     const TG_BOT_TOKEN = "8682225307:AAHaa-hieKBBluU6uZ2_-OgSPxGR7OwMssE";
     const TG_CHANNEL_ID = "-1004404988937";
@@ -31,14 +31,14 @@ export default async function handler(req, res) {
     const M15_RSI_LOW = 35.0;                     // M15 DİP LİKİDİTE SÜPÜRME RSI EŞİĞİ
     const M15_RSI_HIGH = 65.0;                    // M15 TEPE LİKİDİTE SÜPÜRME RSI EŞİĞİ
 
-    // SABİT $10.00 TP, DİNAMİK STOP (DOKUNULMADI) & PİRAMİT İPTAL
-    const TP_DOLLAR = 10.00;                      // SABİT TEK TP HEDEFİ (+$10.00 ONS = +$500 @ 0.50L)
+    // SABİT $6.00 TP, DİNAMİK STOP (DOKUNULMADI) & PİRAMİT İPTAL
+    const TP_DOLLAR = 6.00;                       // SABİT TEK TP HEDEFİ (+$6.00 ONS = +$300 @ 0.50L)
     const ATR_MULT_SL = 2.20;                     // DİNAMİK M5-ATR STOP ÇARPANI
     const MIN_SL_DOLLAR = 8.00;                   // MİNİMUM ANA STOP-LOSS (-$8.00 ONS)
     const MAX_SL_DOLLAR = 10.00;                  // MAKSİMUM ANA STOP-LOSS (-$10.00 ONS)
-    const STEP_LOCKS = [];                        // SABİT $10 TP MODUNDA ÖN-KİLİT KAPALI (SL MANTIĞI SABİT)
+    const STEP_LOCKS = [];                        // SABİT $6 TP MODUNDA ÖN-KİLİT KAPALI (SL MANTIĞI SABİT)
     const PYRAMID_LEVELS = [];                    // PİRAMİT İPTAL EDİLDİ
-    const TRAIL_START = 999999.0;                 // SABİT $10 TP MODUNDA İZ SÜREN KAPALI
+    const TRAIL_START = 999999.0;                 // SABİT $6 TP MODUNDA İZ SÜREN KAPALI
     const TRAIL_GAP = 10.00;
     const TIGHT_TRAIL_START = 999999.0;
     const TIGHT_TRAIL_GAP = 6.00;
@@ -53,6 +53,8 @@ export default async function handler(req, res) {
     ];
 
     const SIGNAL_COOLDOWN_MS = 8 * 60 * 1000;          // NORMAL SİNYALLER ARASI 8 DK SOĞUMA
+    const SINGLE_SL_COOLDOWN_MS = 10 * 60 * 1000;      // 1 ANA STOP SONRASI ZORUNLU 10 DK BEKLEME
+    const SINGLE_SL_MIN_BARS = 10;                     // 1 ANA STOP SONRASI ZORUNLU 10 KAPALI M1 MUMU BEKLEME
     const POST_BIG_WIN_THRESHOLD_OZ = 18.0;            // BÜYÜK DALGA HASADI EŞİĞİ (+$18+ ONS)
     const POST_BIG_WIN_COOLDOWN_MS = 35 * 60 * 1000;   // +$18+ HASAT SONRASI 35 DK YORGUN PİYASA MOLASI
     const DOUBLE_SL_COOLDOWN_MS = 30 * 60 * 1000;      // ÜST ÜSTE 2 ANA SL SONRASI 30 DK MOLA
@@ -484,7 +486,7 @@ export default async function handler(req, res) {
         ask: goldData.ask,
         lotSize: LOT_SIZE,
         tpDollar: TP_DOLLAR,
-        mode: "XM_5_MOTOR_TP10_NO_PYR"
+        mode: "XM_5_MOTOR_TP6_1SL_10M_10BAR"
       });
     }
 
@@ -495,7 +497,7 @@ export default async function handler(req, res) {
       return res.status(200).json({
         status: "DAILY_CLOSE_ROLLOVER_LOCK",
         windowTr: "00:00-02:00",
-        mode: "XM_5_MOTOR_TP10_NO_PYR"
+        mode: "XM_5_MOTOR_TP6_1SL_10M_10BAR"
       });
     }
 
@@ -507,7 +509,7 @@ export default async function handler(req, res) {
           activeLockedWaves: activeBaseSignals.length,
           bid: goldData.bid,
           ask: goldData.ask,
-          mode: "XM_5_MOTOR_TP10_NO_PYR"
+          mode: "XM_5_MOTOR_TP6_1SL_10M_10BAR"
         });
       }
     }
@@ -530,7 +532,7 @@ export default async function handler(req, res) {
       return res.status(200).json({
         status: "TRIPLE_SL_3H_SESSION_SHIELD",
         remainingMinutes: remainMin,
-        mode: "XM_5_MOTOR_TP10_NO_PYR"
+        mode: "XM_5_MOTOR_TP6_1SL_10M_10BAR"
       });
     }
 
@@ -545,8 +547,31 @@ export default async function handler(req, res) {
       return res.status(200).json({
         status: "DOUBLE_SL_30M_COOLDOWN",
         remainingMinutes: remainMin,
-        mode: "XM_5_MOTOR_TP10_NO_PYR"
+        mode: "XM_5_MOTOR_TP6_1SL_10M_10BAR"
       });
+    }
+
+    // YENİ KURAL: Tek Ana Stop (1 SL) Sonrası Zorunlu 10 Dakika + 10 Kapalı M1 Mumu Bekleme
+    const closedM1 = candles.slice(0, candles.length - 1);
+    if (closedBaseSorted.length > 0 && closedBaseSorted[0].status === 'SL_HIT') {
+      const lastSl = closedBaseSorted[0];
+      const elapsedSinceSlMs = Date.now() - Number(lastSl.closedAt);
+      const slCandleTs = Number(lastSl.closedCandleTime || 0);
+      const barsAfterSl = slCandleTs > 0
+        ? closedM1.filter(b => b.time > slCandleTs).length
+        : Math.floor(elapsedSinceSlMs / 60000);
+
+      if (elapsedSinceSlMs < SINGLE_SL_COOLDOWN_MS || barsAfterSl < SINGLE_SL_MIN_BARS) {
+        const remainSec = Math.max(0, Math.ceil((SINGLE_SL_COOLDOWN_MS - elapsedSinceSlMs) / 1000));
+        const remainBars = Math.max(0, SINGLE_SL_MIN_BARS - barsAfterSl);
+        return res.status(200).json({
+          status: "SINGLE_SL_10M_10BAR_COOLDOWN",
+          remainingSeconds: remainSec,
+          remainingBars: remainBars,
+          lockedDirection: lastSl.direction,
+          mode: "XM_5_MOTOR_TP6_1SL_10M_10BAR"
+        });
+      }
     }
 
     // KURAL 2: Büyük Dalga Hasadı (+$18+ Ons) Sonrası 35 dk Yorgun Piyasa Dinlenmesi
@@ -556,28 +581,27 @@ export default async function handler(req, res) {
       return res.status(200).json({
         status: "POST_BIG_WAVE_35M_COOLDOWN",
         remainingMinutes: remainMin,
-        mode: "XM_5_MOTOR_TP10_NO_PYR"
+        mode: "XM_5_MOTOR_TP6_1SL_10M_10BAR"
       });
     }
 
     if (Date.now() - lastSignalTimestamp < SIGNAL_COOLDOWN_MS) {
-      return res.status(200).json({ status: "COOLDOWN_8M", mode: "XM_5_MOTOR_TP10_NO_PYR" });
+      return res.status(200).json({ status: "COOLDOWN_8M", mode: "XM_5_MOTOR_TP6_1SL_10M_10BAR" });
     }
 
     if (goldData.spread > MAX_ALLOWED_SPREAD) {
       return res.status(200).json({
         status: "HIGH_SPREAD_FILTERED",
         spread: goldData.spread,
-        mode: "XM_5_MOTOR_TP10_NO_PYR"
+        mode: "XM_5_MOTOR_TP6_1SL_10M_10BAR"
       });
     }
 
     const windowSpanMs = currentCandle.time - candles[candles.length - 21].time;
     if (windowSpanMs > MAX_WINDOW_GAP_MS) {
-      return res.status(200).json({ status: "MARKET_OPEN_WARMUP", mode: "XM_5_MOTOR_TP10_NO_PYR" });
+      return res.status(200).json({ status: "MARKET_OPEN_WARMUP", mode: "XM_5_MOTOR_TP6_1SL_10M_10BAR" });
     }
 
-    const closedM1 = candles.slice(0, candles.length - 1);
     const m5Bars = aggregateClosedTFBars(closedM1, 5, currentCandle.time);
     const m15Bars = aggregateClosedTFBars(closedM1, 15, currentCandle.time);
 
@@ -587,14 +611,14 @@ export default async function handler(req, res) {
         m1: closedM1.length,
         m5: m5Bars.length,
         m15: m15Bars.length,
-        mode: "XM_5_MOTOR_TP10_NO_PYR"
+        mode: "XM_5_MOTOR_TP6_1SL_10M_10BAR"
       });
     }
 
     const L1 = closedM1.length - 1;
     const c1 = closedM1[L1];
     if (c1.time <= lastSignalCandleTs) {
-      return res.status(200).json({ status: "CANDLE_ALREADY_SIGNALED", mode: "XM_5_MOTOR_TP10_NO_PYR" });
+      return res.status(200).json({ status: "CANDLE_ALREADY_SIGNALED", mode: "XM_5_MOTOR_TP6_1SL_10M_10BAR" });
     }
 
     // --- KATMAN 1: M15 PUSULA, M15 ADX & MOTOR D ---
@@ -639,32 +663,35 @@ export default async function handler(req, res) {
     const m5AdxNow = adx5Arr[L5];
     const m5AtrOk = m5AtrNow >= MIN_M5_ATR;
 
+    // STOP SONRASI YÖN KİLİDİ (10 MUM BEKLEME DOLDUKTAN SONRA KAPANAN M5 MUMU EMA20'Yİ GEÇENE KADAR KİLİTLİ KALIR)
     let buyDirLockedBySl = false;
     let sellDirLockedBySl = false;
 
     if (closedBaseSorted.length > 0 && closedBaseSorted[0].status === 'SL_HIT') {
       const lastSl = closedBaseSorted[0];
       const slCandleTs = Number(lastSl.closedCandleTime || 0);
-      if (slCandleTs > 0) {
-        if (lastSl.direction === 'BUY') {
-          let resetAbove = false;
-          for (let i = 0; i <= L5; i++) {
-            if ((m5Bars[i].time + 300000) > (slCandleTs + 60000) && m5Bars[i].close > e20_5[i]) {
-              resetAbove = true;
-              break;
-            }
+      const minResetAfterTs = slCandleTs > 0
+        ? (slCandleTs + SINGLE_SL_MIN_BARS * 60000)
+        : (Number(lastSl.closedAt) + SINGLE_SL_COOLDOWN_MS);
+
+      if (lastSl.direction === 'BUY') {
+        let resetAbove = false;
+        for (let i = 0; i <= L5; i++) {
+          if ((m5Bars[i].time + 300000) > minResetAfterTs && m5Bars[i].close > e20_5[i]) {
+            resetAbove = true;
+            break;
           }
-          if (!resetAbove) buyDirLockedBySl = true;
-        } else if (lastSl.direction === 'SELL') {
-          let resetBelow = false;
-          for (let i = 0; i <= L5; i++) {
-            if ((m5Bars[i].time + 300000) > (slCandleTs + 60000) && m5Bars[i].close < e20_5[i]) {
-              resetBelow = true;
-              break;
-            }
-          }
-          if (!resetBelow) sellDirLockedBySl = true;
         }
+        if (!resetAbove) buyDirLockedBySl = true;
+      } else if (lastSl.direction === 'SELL') {
+        let resetBelow = false;
+        for (let i = 0; i <= L5; i++) {
+          if ((m5Bars[i].time + 300000) > minResetAfterTs && m5Bars[i].close < e20_5[i]) {
+            resetBelow = true;
+            break;
+          }
+        }
+        if (!resetBelow) sellDirLockedBySl = true;
       }
     }
 
@@ -748,7 +775,7 @@ export default async function handler(req, res) {
 
     if (!goLong && !goShort) {
       return res.status(200).json({
-        status: "SCANNING_5_MOTOR_TP10_NO_PYR",
+        status: "SCANNING_5_MOTOR_TP6_1SL_10M_10BAR",
         activeLockedWaves: activeBaseSignals.length,
         bid: goldData.bid,
         ask: goldData.ask,
@@ -764,7 +791,7 @@ export default async function handler(req, res) {
         m1Rsi: parseFloat(r14_1[L1].toFixed(1)),
         buyDirLockedBySl,
         sellDirLockedBySl,
-        mode: "XM_5_MOTOR_TP10_NO_PYR"
+        mode: "XM_5_MOTOR_TP6_1SL_10M_10BAR"
       });
     }
 
@@ -865,15 +892,15 @@ export default async function handler(req, res) {
       `🎯 <b>Sabit TP (+$${TP_DOLLAR.toFixed(2)}):</b> <code>$${newSignal.tp.toFixed(2)}</code> (+$${expectedTpUsd})\n` +
       `🛑 <b>Dinamik SL (-$${dynSlDist.toFixed(2)}):</b> <code>$${newSignal.sl.toFixed(2)}</code> (-$${expectedSlUsd})\n` +
       `🚫 <b>Piramit:</b> <code>Kapalı (Tek Sabit TP Modu)</code>\n` +
-      `🛡️ <b>Ultra V3 Zırh:</b> <code>07:45-14 & 17:45-22 Kalkan + 3SL Seans Sigortası</code>\n` +
+      `🛡️ <b>Ultra V3 Zırh:</b> <code>1SL->10dk/10mum + Yön Kilidi | 07:45-14 & 17:45-22 Kalkan</code>\n` +
       `━━━━━━━━━━━━━━━━━━━━\n` +
-      `🤖 <i>XM Global MT5 köprüsü sabit +$${TP_DOLLAR.toFixed(0)} TP ve dinamik SL modunda!</i>`;
+      `🤖 <i>XM Global MT5 köprüsü sabit +$${TP_DOLLAR.toFixed(0)} TP ve 10 mum stop soğuması modunda!</i>`;
 
     await sendTelegramAlert(entryMsg);
 
     return res.status(200).json({
       success: true,
-      mode: "XM_5_MOTOR_TP10_NO_PYR",
+      mode: "XM_5_MOTOR_TP6_1SL_10M_10BAR",
       signal: newSignal
     });
 
